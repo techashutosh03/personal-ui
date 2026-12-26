@@ -1,0 +1,3 @@
+<resources>
+    <string name="gesture_service_description">Lets Glass Launcher lock the screen when you double-tap an empty spot on the home screen, and open the notification shade. It does not read, record or change anything on screen.</string>
+</resources>
