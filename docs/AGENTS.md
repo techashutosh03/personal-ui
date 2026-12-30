@@ -29,14 +29,15 @@ Read the relevant files in `docs/` before any significant change:
 - `Calculator.kt` evaluates trig functions in radians (`sin(90)` ≠ `1`).
 - `SearchOverlay.kt` uses uppercase tracked section headers, text glyphs (`✕`, `↗`, `+`), and `14.dp` row gap (flagged for future `unslop` polish pass).
 - `HomePager.kt` uses Compose Foundation 1.7 `HorizontalPager` APIs (`beyondViewportPageCount`, `snapAnimationSpec`); verify widget touch cancellation after `Initial`-pass long-press consume on real hardware.
-- `HomeLayout.kt` uses fixed 4×5 grid, nearest-free-cell drops (no reflow), no widget resize, no icon jiggle, and pipe-delimited keys (app keys containing `|` would fail decode).
+- `HomeLayout.kt` uses fixed 4×5 grid, nearest-free-cell drops (no reflow), and pipe-delimited keys (app keys containing `|` would fail decode).
 - `WidgetController.kt` does not catch `ActivityNotFoundException` on `startAppWidgetConfigureActivityForResult`, and killing the process mid-bind loses the pending ID (harmless orphan ID).
 - `BadgeListenerService.kt` does not yet include `requestRebind` or battery-exemption prompting for OEMs that unbind notification listeners; badge counts ignore notification `number` extras.
 - `GestureService.kt` (`AccessibilityService`) is suited for personal/sideloaded builds (Android 13+ requires "Allow restricted settings" if sideloaded) and would likely be rejected on Google Play.
 - `GestureActions.kt` `expandNotificationsPanel()` is a hidden unsupported API; verify on Android 14/15 devices (gracefully falls back to Spotlight if blocked).
 - `HomeScreen.kt` `Pill` uses `14.dp` horizontal / `9.dp` vertical padding; `WidgetPicker.kt` / `AppPickerSheet.kt` / `HomePager.kt` use text glyphs (`✕`, `＋`, `✓`) (flagged for future `unslop` polish pass alongside `SearchOverlay.kt`).
 - `AppIcon` in `Dock.kt` can be refactored onto `ui/common/Pressable.kt`.
-- Gradle wrapper/build scripts (`namespace = "com.example.glasslauncher"`, plus `androidx.datastore:datastore-preferences:1.1.1`) and `@mipmap/ic_launcher` resource files are not yet added.
+- Gradle wrapper scripts (`gradlew`, `gradle/wrapper/*`) are not yet generated (root/app `.gradle.kts`, `gradle.properties`, `proguard-rules.pro`, and adaptive `@mipmap/ic_launcher` are scaffolded; open in Android Studio or run `gradle wrapper` once JDK/Android SDK are installed).
+- Remember to remove the debug `signingConfig` from `app/build.gradle.kts`'s `release` buildType before shipping outside local testing.
 - Verify `window.setBackgroundBlurRadius(...)` renders over the wallpaper on target OEM devices (requires `windowIsTranslucent="true"` and may behave differently if `windowBackground` is fully transparent on some Android builds).
 
 ## 5. Before a non-trivial task

@@ -12,8 +12,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +23,7 @@ import com.example.glasslauncher.data.AppRepository
 import com.example.glasslauncher.data.prefs.DockPins
 import com.example.glasslauncher.data.prefs.GesturePrefs
 import com.example.glasslauncher.data.prefs.HomeLayout
+import com.example.glasslauncher.data.prefs.ThemePrefs
 import com.example.glasslauncher.ui.LauncherRoot
 import com.example.glasslauncher.ui.drawer.DrawerState
 import com.example.glasslauncher.ui.glass.GlassDefaults
@@ -36,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private val repo by lazy { AppRepository(applicationContext) }
     private val widgets by lazy { WidgetController(this) }
     private val gesturePrefs by lazy { GesturePrefs(this) }
+    private val themePrefs by lazy { ThemePrefs(applicationContext, lifecycleScope) }
     private val layout by lazy { HomeLayout(applicationContext, lifecycleScope) }
     private val pins by lazy { DockPins(applicationContext, repo.apps, lifecycleScope) }
     private val menu = AppMenuState()
@@ -54,22 +58,24 @@ class MainActivity : ComponentActivity() {
         setContent {
             val apps by repo.apps.collectAsState()
             val wallpaperIsLight = rememberWallpaperIsLight()
+            val effectiveIsLight = themePrefs.resolveIsLight(wallpaperIsLight)
 
             val view = LocalView.current
             SideEffect {
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = wallpaperIsLight
-                    isAppearanceLightNavigationBars = wallpaperIsLight
+                    isAppearanceLightStatusBars = effectiveIsLight
+                    isAppearanceLightNavigationBars = effectiveIsLight
                 }
             }
 
-            val glass = remember(wallpaperIsLight) { GlassDefaults.style(dark = !wallpaperIsLight) }
+            val glass = remember(effectiveIsLight) { GlassDefaults.style(dark = !effectiveIsLight) }
 
             val scope = rememberCoroutineScope()
             val drawer = remember { DrawerState(scope) }
             val search = remember {
                 SearchState(scope, ContactsSource(applicationContext), repo.apps)
             }
+            var settingsOpen by remember { mutableStateOf(false) }
             LaunchedEffect(search) { search.run() }
             LaunchedEffect(Unit) {
                 homePressed.collect {
@@ -77,6 +83,7 @@ class MainActivity : ComponentActivity() {
                     search.close()
                     widgets.editing = false
                     widgets.pickerOpen = false
+                    settingsOpen = false
                     menu.dismiss()
                 }
             }
@@ -88,9 +95,13 @@ class MainActivity : ComponentActivity() {
                 search = search,
                 widgets = widgets,
                 gesturePrefs = gesturePrefs,
+                themePrefs = themePrefs,
                 layout = layout,
                 pins = pins,
                 menu = menu,
+                settingsOpen = settingsOpen,
+                onOpenSettings = { settingsOpen = true },
+                onCloseSettings = { settingsOpen = false },
                 onAppInfo = repo::showInfo,
                 onLaunch = repo::launch,
             )

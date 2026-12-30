@@ -27,6 +27,7 @@ import com.example.glasslauncher.data.prefs.DockPins
 import com.example.glasslauncher.data.prefs.GesturePrefs
 import com.example.glasslauncher.data.prefs.HomeLayout
 import com.example.glasslauncher.data.prefs.SwipeDownAction
+import com.example.glasslauncher.data.prefs.ThemePrefs
 import com.example.glasslauncher.services.BadgeStore
 import com.example.glasslauncher.services.GestureActions
 import com.example.glasslauncher.ui.drawer.AppDrawer
@@ -42,6 +43,7 @@ import com.example.glasslauncher.ui.menu.AppMenuState
 import com.example.glasslauncher.ui.menu.LocalAppMenu
 import com.example.glasslauncher.ui.search.SearchOverlay
 import com.example.glasslauncher.ui.search.SearchState
+import com.example.glasslauncher.ui.settings.SettingsSheet
 import com.example.glasslauncher.ui.widgets.WidgetController
 import com.example.glasslauncher.ui.widgets.WidgetPicker
 import kotlin.math.abs
@@ -114,9 +116,13 @@ fun LauncherRoot(
     search: SearchState,
     widgets: WidgetController,
     gesturePrefs: GesturePrefs,
+    themePrefs: ThemePrefs,
     layout: HomeLayout,
     pins: DockPins,
     menu: AppMenuState,
+    settingsOpen: Boolean,
+    onOpenSettings: () -> Unit,
+    onCloseSettings: () -> Unit,
     onAppInfo: (AppModel) -> Unit,
     onLaunch: (AppModel) -> Unit,
 ) {
@@ -222,6 +228,7 @@ fun LauncherRoot(
                     gesturePrefs = gesturePrefs,
                     glass = glass,
                     menu = menu,
+                    onOpenSettings = onOpenSettings,
                     onLaunch = onLaunch,
                     dock = { mod ->
                         FloatingDock(
@@ -260,6 +267,14 @@ fun LauncherRoot(
             // Topmost. Not composed while closed, so it costs nothing and can't eat touches.
             if (widgets.pickerOpen) {
                 WidgetPicker(controller = widgets, onDismiss = { widgets.pickerOpen = false })
+            }
+
+            if (settingsOpen) {
+                SettingsSheet(
+                    themePrefs = themePrefs,
+                    gesturePrefs = gesturePrefs,
+                    onDismiss = onCloseSettings,
+                )
             }
 
             AppMenuHost(state = menu, pins = pins, onAppInfo = onAppInfo)

@@ -1,14 +1,23 @@
 package com.example.glasslauncher.ui.home
 
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetProviderInfo
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -30,6 +39,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -54,6 +64,8 @@ import com.example.glasslauncher.ui.menu.AppMenuState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Drag session shared between the gesture handler, the pages and the overlay. */
@@ -96,6 +108,7 @@ fun HomePager(
     menu: AppMenuState,
     hostViewFor: (Int) -> AppWidgetHostView?,
     onRemoveWidget: (Int) -> Unit,
+    onResizeWidget: (String, Int, Int) -> Unit,
     onLaunch: (AppModel) -> Unit,
     onEnterEdit: () -> Unit,
     onExitEdit: () -> Unit,
@@ -294,7 +307,21 @@ fun HomePager(
             key = { it },
         ) { page ->
             val pageItems = remember(layout.items, page) { layout.items.filter { it.page == page } }
-            HomePage(page, pageItems, apps, cellW, cellH, editing, drag, pressedId, glass, hostViewFor, onRemoveWidget)
+            HomePage(
+                page = page,
+                items = pageItems,
+                apps = apps,
+                cellW = cellW,
+                cellH = cellH,
+                editing = editing,
+                drag = drag,
+                pressed = pressedId,
+                glass = glass,
+                hostViewFor = hostViewFor,
+                canResizeWidget = layout::canResize,
+                onResizeWidget = onResizeWidget,
+                onRemoveWidget = onRemoveWidget,
+            )
         }
 
         DragOverlay(drag, apps, cellW, cellH, glass)
@@ -313,6 +340,8 @@ private fun HomePage(
     pressed: State<String?>,
     glass: GlassStyle,
     hostViewFor: (Int) -> AppWidgetHostView?,
+    canResizeWidget: (HomeWidget, Int, Int) -> Boolean,
+    onResizeWidget: (String, Int, Int) -> Unit,
     onRemoveWidget: (Int) -> Unit,
 ) {
     Box(
@@ -331,8 +360,19 @@ private fun HomePage(
     ) {
         for (item in items) key(item.id) {
             when (item) {
-                is HomeApp -> apps[item.appKey]?.let { HomeAppCell(it, item, cellW, cellH, drag, pressed) }
-                is HomeWidget -> HomeWidgetCell(item, cellW, cellH, editing, drag, glass, hostViewFor, onRemoveWidget)
+                is HomeApp -> apps[item.appKey]?.let { HomeAppCell(it, item, cellW, cellH, editing, drag, pressed) }
+                is HomeWidget -> HomeWidgetCell(
+                    item = item,
+                    cellW = cellW,
+                    cellH = cellH,
+                    editing = editing,
+                    drag = drag,
+                    glass = glass,
+                    hostViewFor = hostViewFor,
+                    canResizeWidget = canResizeWidget,
+                    onResizeWidget = onResizeWidget,
+                    onRemoveWidget = onRemoveWidget,
+                )
             }
         }
     }
@@ -340,7 +380,13 @@ private fun HomePage(
 
 @Composable
 private fun HomeAppCell(
-    app: AppModel, item: HomeApp, cellW: Float, cellH: Float, drag: HomeDrag, pressed: State<String?>,
+    app: AppModel,
+    item: HomeApp,
+    cellW: Float,
+    cellH: Float,
+    editing: Boolean,
+    drag: HomeDrag,
+    pressed: State<String?>,
 ) {
     val density = LocalDensity.current
     val press = remember { Animatable(1f) }
@@ -349,6 +395,23 @@ private fun HomeAppCell(
             press.animateTo(if (down) 0.9f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f)) // = IconPress
         }
     }
+    val shouldJiggle = editing && drag.item?.id != item.id
+    val jiggle = if (shouldJiggle) {
+        val seed = abs(item.id.hashCode())
+        val dir = if (seed % 2 == 0) 1f else -1f
+        val duration = 128 + (seed % 32)
+        val transition = rememberInfiniteTransition(label = "jiggle")
+        transition.animateFloat(
+            initialValue = -1.6f * dir,
+            targetValue = 1.6f * dir,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = duration, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "jiggleAngle",
+        )
+    } else null
+
     Box(
         Modifier
             .offset { IntOffset((item.col * cellW).roundToInt(), (item.row * cellH).roundToInt()) }
@@ -357,6 +420,7 @@ private fun HomeAppCell(
                 alpha = if (drag.item?.id == item.id) 0f else 1f
                 scaleX = press.value
                 scaleY = press.value
+                rotationZ = jiggle?.value ?: 0f
             },
     ) { AppCellContent(app) }
 }
@@ -395,11 +459,31 @@ private fun HomeWidgetCell(
     drag: HomeDrag,
     glass: GlassStyle,
     hostViewFor: (Int) -> AppWidgetHostView?,
+    canResizeWidget: (HomeWidget, Int, Int) -> Boolean,
+    onResizeWidget: (String, Int, Int) -> Unit,
     onRemoveWidget: (Int) -> Unit,
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val host = remember(item.widgetId) { hostViewFor(item.widgetId) }
+    val info = host?.appWidgetInfo
+
+    val canResizeH = info != null && (info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
+    val canResizeV = info != null && (info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL) != 0
+    val bounds = remember(info, density.density) {
+        if (info == null) WidgetResizeBounds(1, HOME_COLS, 1, HOME_ROWS)
+        else widgetResizeBounds(info, density.density)
+    }
+
+    var resizing by remember(item.id) { mutableStateOf(false) }
+    var previewSpanX by remember(item.id, item.spanX) { mutableIntStateOf(item.spanX) }
+    var previewSpanY by remember(item.id, item.spanY) { mutableIntStateOf(item.spanY) }
+    var dragDeltaX by remember(item.id) { mutableFloatStateOf(0f) }
+    var dragDeltaY by remember(item.id) { mutableFloatStateOf(0f) }
+
     val wPx = item.spanX * cellW
     val hPx = item.spanY * cellH
+
     Box(
         Modifier
             .offset { IntOffset((item.col * cellW).roundToInt(), (item.row * cellH).roundToInt()) }
@@ -408,10 +492,9 @@ private fun HomeWidgetCell(
             .graphicsLayer { alpha = if (drag.item?.id == item.id) 0f else 1f }
             .clip(RoundedCornerShape(20.dp)),
     ) {
-        val host = remember(item.widgetId) { hostViewFor(item.widgetId) }
         if (host != null) {
-            val wDp = (wPx / density.density - 12f).toInt()
-            val hDp = (hPx / density.density - 12f).toInt()
+            val wDp = (wPx / density.density - 12f).toInt().coerceAtLeast(1)
+            val hDp = (hPx / density.density - 12f).toInt().coerceAtLeast(1)
             AndroidView(
                 factory = { host.also { (it.parent as? ViewGroup)?.removeView(it) } },
                 modifier = Modifier.fillMaxSize(),
@@ -439,8 +522,121 @@ private fun HomeWidgetCell(
                     },
                 contentAlignment = Alignment.Center,
             ) { BasicText("✕", style = TextStyle(color = Color.White, fontSize = 12.sp)) }
+
+            if (canResizeH || canResizeV) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .size(28.dp)
+                        .pointerInput(item.id, cellW, cellH, bounds, canResizeH, canResizeV) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    resizing = true
+                                    dragDeltaX = 0f
+                                    dragDeltaY = 0f
+                                    previewSpanX = item.spanX
+                                    previewSpanY = item.spanY
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragDeltaX += amount.x
+                                    dragDeltaY += amount.y
+                                    val upperX = minOf(bounds.maxX, HOME_COLS - item.col).coerceAtLeast(1)
+                                    val lowerX = bounds.minX.coerceAtMost(upperX)
+                                    val upperY = minOf(bounds.maxY, HOME_ROWS - item.row).coerceAtLeast(1)
+                                    val lowerY = bounds.minY.coerceAtMost(upperY)
+                                    val wantX = if (canResizeH) {
+                                        ((item.spanX * cellW + dragDeltaX) / cellW).roundToInt()
+                                            .coerceIn(lowerX, upperX)
+                                    } else item.spanX
+                                    val wantY = if (canResizeV) {
+                                        ((item.spanY * cellH + dragDeltaY) / cellH).roundToInt()
+                                            .coerceIn(lowerY, upperY)
+                                    } else item.spanY
+                                    if ((wantX != previewSpanX || wantY != previewSpanY) &&
+                                        canResizeWidget(item, wantX, wantY)
+                                    ) {
+                                        previewSpanX = wantX
+                                        previewSpanY = wantY
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    resizing = false
+                                    if (previewSpanX != item.spanX || previewSpanY != item.spanY) {
+                                        onResizeWidget(item.id, previewSpanX, previewSpanY)
+                                    }
+                                    dragDeltaX = 0f
+                                    dragDeltaY = 0f
+                                },
+                                onDragCancel = {
+                                    resizing = false
+                                    previewSpanX = item.spanX
+                                    previewSpanY = item.spanY
+                                    dragDeltaX = 0f
+                                    dragDeltaY = 0f
+                                },
+                            )
+                        }
+                        .drawBehind {
+                            val stroke = 2.dp.toPx()
+                            val end = size.width - 6.dp.toPx()
+                            val start = end - 10.dp.toPx()
+                            drawLine(
+                                color = Color.White.copy(alpha = if (resizing) 0.95f else 0.7f),
+                                start = Offset(start, end),
+                                end = Offset(end, end),
+                                strokeWidth = stroke,
+                                cap = StrokeCap.Round,
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = if (resizing) 0.95f else 0.7f),
+                                start = Offset(end, start),
+                                end = Offset(end, end),
+                                strokeWidth = stroke,
+                                cap = StrokeCap.Round,
+                            )
+                        },
+                )
+            }
         }
     }
+
+    if (resizing) {
+        val previewW = previewSpanX * cellW
+        val previewH = previewSpanY * cellH
+        Box(
+            Modifier
+                .offset { IntOffset((item.col * cellW).roundToInt(), (item.row * cellH).roundToInt()) }
+                .size(with(density) { previewW.toDp() }, with(density) { previewH.toDp() })
+                .drawBehind {
+                    val inset = 6.dp.toPx()
+                    val tl = Offset(inset, inset)
+                    val sz = Size(size.width - 2 * inset, size.height - 2 * inset)
+                    val r = CornerRadius(20.dp.toPx())
+                    drawRoundRect(Color.White.copy(alpha = 0.12f), tl, sz, r)
+                    drawRoundRect(Color.White.copy(alpha = 0.35f), tl, sz, r, style = Stroke(1.5.dp.toPx()))
+                },
+        )
+    }
+}
+
+private data class WidgetResizeBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
+
+private fun widgetResizeBounds(info: AppWidgetProviderInfo, density: Float): WidgetResizeBounds {
+    fun cells(px: Int, max: Int) = ceil((px / density + 30f) / 70f).toInt().coerceIn(1, max)
+    val minW = if (info.minResizeWidth > 0) info.minResizeWidth else info.minWidth
+    val minH = if (info.minResizeHeight > 0) info.minResizeHeight else info.minHeight
+    val minX = cells(minW, HOME_COLS)
+    val minY = cells(minH, HOME_ROWS)
+    val maxX = if (Build.VERSION.SDK_INT >= 31 && info.maxResizeWidth > 0) {
+        cells(info.maxResizeWidth, HOME_COLS).coerceAtLeast(minX)
+    } else HOME_COLS
+    val maxY = if (Build.VERSION.SDK_INT >= 31 && info.maxResizeHeight > 0) {
+        cells(info.maxResizeHeight, HOME_ROWS).coerceAtLeast(minY)
+    } else HOME_ROWS
+    return WidgetResizeBounds(minX, maxX, minY, maxY)
 }
 
 @Composable

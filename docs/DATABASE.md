@@ -3,7 +3,8 @@
 ## 1. Engine
 Database:
 - **Jetpack DataStore Preferences** (`name = "dock_pins"`, key `"pins"`): newline-delimited ordered list of `AppModel.key` values. `null` = uncustomized (defaults to first 4 apps), `""` = explicitly empty dock.
-- **Jetpack DataStore Preferences** (`name = "home_layout"`, key `"items"`): newline-delimited pipe-encoded records (`A|appKey|page|col|row` and `W|widgetId|page|col|row|spanX|spanY`).
+- **Jetpack DataStore Preferences** (`name = "home_layout"`, keys `"items"` and `"seeded"`): newline-delimited pipe-encoded records (`A|appKey|page|col|row` and `W|widgetId|page|col|row|spanX|spanY`), plus boolean `"seeded"` flag so first-run auto-seeding runs once and never re-populates a user-cleared home screen.
+- **Jetpack DataStore Preferences** (`name = "theme_prefs"`, key `"glass_theme"`): `GlassTheme` enum name (`Auto` / `Light` / `Dark`, default `Auto`).
 - **`SharedPreferences`** (`"widgets"`, `MODE_PRIVATE`): comma-separated `AppWidget` IDs (`key = "ids"`).
 - **`SharedPreferences`** (`"gestures"`, `MODE_PRIVATE`): `SwipeDownAction` enum name (`key = "swipe_down"`, default `Spotlight`).
 App list, badge counts, and service connection state live in memory (`StateFlow`).

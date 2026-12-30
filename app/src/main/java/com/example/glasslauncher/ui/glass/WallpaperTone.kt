@@ -22,11 +22,18 @@ fun rememberWallpaperIsLight(): Boolean {
         mutableStateOf(wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM).isLight())
     }
     DisposableEffect(wm) {
+        val handler = Handler(Looper.getMainLooper())
         val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
-            if (which and WallpaperManager.FLAG_SYSTEM != 0) isLight = colors.isLight()
+            if (which and WallpaperManager.FLAG_SYSTEM != 0) {
+                handler.removeCallbacksAndMessages(null)
+                handler.postDelayed({ isLight = colors.isLight() }, 300L)
+            }
         }
-        wm.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
-        onDispose { wm.removeOnColorsChangedListener(listener) }
+        wm.addOnColorsChangedListener(listener, handler)
+        onDispose {
+            handler.removeCallbacksAndMessages(null)
+            wm.removeOnColorsChangedListener(listener)
+        }
     }
     return isLight
 }

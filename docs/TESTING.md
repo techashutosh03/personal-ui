@@ -35,8 +35,15 @@
   - Dock pins: long-press drawer/Library icon opens context menu without launching/opening folder, `Add to Dock` animates width, 5 pins shows disabled `"Dock is full"`, `App info` opens system details.
   - Dock reorder: long-press + drag sideways slides neighbours with haptic ticks, vertical drag doesn't trigger drawer/Spotlight, release without moving opens menu (`Remove from Dock`).
   - Dock persistence: order survives force-stop, clearing all pins stays empty with hint, uninstalling a pinned app drops it.
-  - Home pages: add apps via `＋ App` sheet and widgets via `＋ Widget`, drag to nearest free cell (ghost preview), edge-hover flips pages, drag above grid removes item and deletes widget ID, exit edit mode compacts empty pages.
+  - Home pages: first launch auto-seeds up to 16 apps onto page 0 (clearing all later stays empty), add apps via `＋ App` sheet and widgets via `＋ Widget`, drag to nearest free cell (ghost preview), edit-mode icon jiggle, widget bottom-end resize handle (ghost preview respects provider bounds & collisions), edge-hover flips pages, drag above grid removes item and deletes widget ID, exit edit mode compacts empty pages.
   - Gesture arbitration: horizontal page swipes never trigger Drawer/Search/Shade; long-press dragging a scrolling widget doesn't scroll it; long-press app without moving opens root context menu; Home press resets to page 0.
+  - Settings sheet: open from edit-mode `Settings` pill, switch `Auto` / `Light` / `Dark` and verify glass tint + system bar icon contrast update and persist across force-stop, toggle swipe-down action, open Notification badges & Accessibility settings, dismiss via Back/Home/tap outside.
+
+### Device & refresh-rate QA matrix (release build, ~2 hrs)
+- Refresh rates: 60 Hz and 120 Hz. If blur chatters on 120 Hz, lower `WindowBackdropBlur(maxRadius = 24.dp)` or disable blur when `display.refreshRate > 90`.
+- Wallpapers: light static, dark static, and live/animated wallpapers (confirm 300 ms debounce prevents glass tint thrashing).
+- OS versions: Android 12, 13, 14, and 15 (check `isCrossWindowBlurEnabled`, `setBackgroundBlurRadius`, `expandNotificationsPanel()` fallback, and sideloaded restricted settings flow).
+- Frame stats: `adb shell dumpsys gfxinfo com.example.glasslauncher framestats` during drawer swipe, Spotlight pull-down, page flip, and dock reorder.
 
 ## 3. Environment status
 - `adb` is installed (`/opt/homebrew/bin/adb`).
@@ -51,8 +58,10 @@
 
 ## 5. Commands (once Gradle & Android SDK are configured)
 - Unit tests: `./gradlew test`
+- Lint: `./gradlew lint` (fix any `NewApi` or `Permission` warnings)
 - Release build (required to evaluate smoothness): `./gradlew assembleRelease`
 - Install via adb: `adb install -r app/build/outputs/apk/release/app-release.apk`
+- Frame stats: `adb shell dumpsys gfxinfo com.example.glasslauncher framestats`
 
 ## 6. Done means
 - Imports and build scripts verified with a clean release build (R8 enabled).

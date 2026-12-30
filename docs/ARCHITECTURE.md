@@ -22,9 +22,10 @@ Why: Keeps APK size, method count, and cold-start latency minimal for a home scr
 - `ui/common/Pressable`: Reusable draw-phase spring press wrapper (`Animatable` + `PressInteraction`).
 - `ui/glass/GlassCard`: `GlassStyle`, `GlassDefaults`, and cached `Modifier.glassCard`.
 - `ui/glass/WindowBlur`: Live `rememberBlurEnabled()` via `addCrossWindowBlurEnabledListener` and `WindowBackdropBlur` pushing `window.setBackgroundBlurRadius(...)` via `snapshotFlow` (no IPC relayout).
-- `ui/glass/WallpaperTone`: `rememberWallpaperIsLight()` listening to `WallpaperManager.OnColorsChangedListener`.
+- `ui/glass/WallpaperTone`: `rememberWallpaperIsLight()` listening to `WallpaperManager.OnColorsChangedListener` (300 ms debounced to avoid live-wallpaper tint thrashing).
 - `data/prefs/DockPins`: Jetpack DataStore Preferences (`dock_pins`) holding ordered newline-delimited app keys with optimistic in-memory `dock` state (`null` -> first 4 defaults, `[]` -> empty hint, max 5).
-- `data/prefs/HomeLayout`: Jetpack DataStore Preferences (`home_layout`) holding serialized 4×5 page items (`HomeApp`, `HomeWidget`), collision checks (`canPlace`, `nearest`), `sync()`, `compact()`, and `pageResetTick`.
+- `data/prefs/HomeLayout`: Jetpack DataStore Preferences (`home_layout`) holding serialized 4×5 page items (`HomeApp`, `HomeWidget`), collision checks (`canPlace`, `nearest`, `canResize`), `resizeWidget()`, first-run `seedIfNeeded()`, `sync()`, `compact()`, and `pageResetTick`.
+- `data/prefs/ThemePrefs`: Jetpack DataStore Preferences (`theme_prefs`) persisting `GlassTheme` (`Auto` / `Light` / `Dark`) override for glass tint and system bar icon contrast.
 - `data/prefs/GesturePrefs`: `SharedPreferences("gestures", MODE_PRIVATE)` storing `SwipeDownAction` (`Spotlight` / `Notifications`).
 - `services/BadgeStore`: Process-wide `StateFlow<Map<String, Int>>` badge counts and `StateFlow<Boolean>` connection status.
 - `services/BadgeListenerService`: `NotificationListenerService` counting non-ongoing, non-summary, non-foreground notifications (respecting `canShowBadge()`), debounced 150ms.
@@ -34,13 +35,14 @@ Why: Keeps APK size, method count, and cold-start latency minimal for a home scr
 - `ui/home/Badge`: `LocalBadgeCounts` (provides `State` object so root never recomposes) and `BadgeBubble`.
 - `ui/home/Dock`: Wrap-content `FloatingDock` (`64.dp` slots, `DockDrag` horizontal reorder + haptic ticks, empty hint) and `AppIcon` (single pointer handler for tap, long-press menu, and long-press drag).
 - `ui/menu/AppMenu`: `AppMenuState`, `LocalAppMenu`, `rememberAppMenuOpener`, and topmost `AppMenuHost` popup anchored above/below the tapped icon.
-- `ui/home/HomePager`: `HorizontalPager` (4×5 cells per page), container-level `PointerEventPass.Initial` gesture handler, `HomeDrag` overlay, edge-hover page flipping, ghost preview, badge bubbles, and widget host views.
+- `ui/home/HomePager`: `HorizontalPager` (4×5 cells per page), container-level `PointerEventPass.Initial` gesture handler, `HomeDrag` overlay, edge-hover page flipping, ghost preview, edit-mode draw-phase icon jiggle, badge bubbles, widget host views, and bottom-end widget resize handle (live ghost outline).
 - `ui/home/AppPickerSheet`: Bottom glass sheet to place apps onto the current home page's first free cell.
 - `ui/home/HomeScreen`: Hosts `TopStrip` (edit pills + drag-to-remove zone), `HomePager`, `PageDots`, dock slot (`FloatingDock`), and `AppPickerSheet`.
 - `ui/widgets/`: `WidgetController` (`AppWidgetHost`, `SharedPreferences` ID list, bind/configure flow, `createHostView(id)` overload) and `WidgetPicker` (glass sheet decoding previews on `Dispatchers.Default`). *(Old `WidgetStack.kt` removed.)*
 - `ui/drawer/`: `DrawerModel` (`DrawerRow`, `DrawerIndex`, `LibraryGroup`, accent-stripping `buildDrawerIndex`, `buildLibraryGroups`), `AlphabetRail` (haptic fast-scroll + draw-phase glass bubble), `AppLibrary` (2×2 category cards + `CategoryFolder` expanding from tapped card center), and `AppDrawer` (`DrawerState`, touch-blocking root, wired `Search` pill, `DrawerTabs` toggle, scroll/folder reset on close).
-- `ui/search/`: `SearchItem` sealed hierarchy, `Calculator` recursive-descent parser, `ContactsSource` (`Dispatchers.IO`), `SearchState` (`AppIndex`, instant + debounced pipeline), `SearchOverlay` (IME-aware overlay, registered permission launcher).
-- `ui/LauncherRoot`: Provides `LocalBadgeCounts` and `LocalAppMenu`, guards vertical `HomeGestures` against consumed child events and horizontal-dominant swipes (`VelocityTracker` on `Main` pass), hosts `HomeScreen` with dock slot, drawer, search, `WidgetPicker`, and `AppMenuHost`.
+- `ui/search/`: `SearchItem` sealed hierarchy, `Calculator` recursive-descent parser, `ContactsSource` (`Dispatchers.IO`), `SearchState` (`AppIndex`, instant + debounced pipeline), `SearchBar` (Material-free `SearchChips` quick actions), `SearchOverlay` (IME-aware overlay, registered permission launcher).
+- `ui/settings/SettingsSheet`: Material-free glass bottom sheet (4dp grid) with spring `Auto` / `Light` / `Dark` segmented control, swipe-down toggle, notification/accessibility status shortcuts, and About section.
+- `ui/LauncherRoot`: Provides `LocalBadgeCounts` and `LocalAppMenu`, guards vertical `HomeGestures` against consumed child events and horizontal-dominant swipes (`VelocityTracker` on `Main` pass), hosts `HomeScreen` with dock slot, drawer, search, `WidgetPicker`, `SettingsSheet`, and `AppMenuHost`.
 
 ## 5. Diagram
 ```text
@@ -76,7 +78,8 @@ app/src/main/
     │   └── prefs/
     │       ├── DockPins.kt
     │       ├── GesturePrefs.kt
-    │       └── HomeLayout.kt
+    │       ├── HomeLayout.kt
+    │       └── ThemePrefs.kt
     ├── ui/
     │   ├── Motion.kt
     │   ├── LauncherRoot.kt
@@ -101,11 +104,14 @@ app/src/main/
     │   │   ├── AppLibrary.kt
     │   │   └── AppDrawer.kt
     │   ├── search/
+    │   │   ├── SearchBar.kt
     │   │   ├── SearchItem.kt
     │   │   ├── Calculator.kt
     │   │   ├── ContactsSource.kt
     │   │   ├── SearchState.kt
     │   │   └── SearchOverlay.kt
+    │   ├── settings/
+    │   │   └── SettingsSheet.kt
     │   └── widgets/
     │       ├── WidgetController.kt
     │       └── WidgetPicker.kt

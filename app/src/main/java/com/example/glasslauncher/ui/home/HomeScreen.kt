@@ -63,6 +63,7 @@ fun HomeScreen(
     gesturePrefs: GesturePrefs,
     glass: GlassStyle,
     menu: AppMenuState,
+    onOpenSettings: () -> Unit,
     onLaunch: (AppModel) -> Unit,
     dock: @Composable (Modifier) -> Unit,
 ) {
@@ -75,6 +76,11 @@ fun HomeScreen(
 
     val widgetIds = widgets.widgetIds
 
+    LaunchedEffect(layout.loaded, layout.seeded, apps) {
+        if (layout.loaded && !layout.seeded && apps.isNotEmpty()) {
+            layout.seedIfNeeded(apps.map { it.key })
+        }
+    }
     LaunchedEffect(layout.loaded, appsByKey, widgetIds) {
         layout.sync(appsByKey.keys, widgetIds, pagerState.currentPage) { widgetSpan(context, it) }
     }
@@ -100,6 +106,7 @@ fun HomeScreen(
                 gesturePrefs = gesturePrefs,
                 onAddApp = { appPicker = true },
                 onAddWidget = { widgets.pickerOpen = true },
+                onOpenSettings = onOpenSettings,
                 onDone = { widgets.editing = false },
             )
             HomePager(
@@ -112,6 +119,7 @@ fun HomeScreen(
                 menu = menu,
                 hostViewFor = { id -> widgets.createHostView(id) },
                 onRemoveWidget = { id -> widgets.remove(id) },
+                onResizeWidget = { id, sx, sy -> layout.resizeWidget(id, sx, sy) },
                 onLaunch = onLaunch,
                 onEnterEdit = { widgets.editing = true },
                 onExitEdit = { widgets.editing = false },
@@ -144,6 +152,7 @@ private fun TopStrip(
     gesturePrefs: GesturePrefs,
     onAddApp: () -> Unit,
     onAddWidget: () -> Unit,
+    onOpenSettings: () -> Unit,
     onDone: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -171,6 +180,7 @@ private fun TopStrip(
                         if (gesturePrefs.swipeDown == SwipeDownAction.Notifications) "Swipe ↓ Alerts" else "Swipe ↓ Search",
                         onClick = { gesturePrefs.toggleSwipeDown() },
                     )
+                    Pill("Settings", onClick = onOpenSettings)
                     if (!badgesOn) Pill("Enable badges") { openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
                     if (!lockOn) Pill("Enable lock gesture") { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                 }

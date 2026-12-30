@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -20,6 +21,7 @@ const val HOME_ROWS = 5
 
 private val Context.homeStore by preferencesDataStore("home_layout")
 private val KEY_ITEMS = stringPreferencesKey("items")
+private val KEY_SEEDED = booleanPreferencesKey("seeded")
 
 @Immutable
 data class Cell(val page: Int, val col: Int, val row: Int)
@@ -74,6 +76,7 @@ class HomeLayout(context: Context, private val scope: CoroutineScope) {
 
     var items by mutableStateOf<List<HomeItem>>(emptyList()); private set
     var loaded by mutableStateOf(false); private set
+    var seeded by mutableStateOf(false); private set
 
     /** Bumped by MainActivity when Home is pressed while already home. */
     var pageResetTick by mutableIntStateOf(0); private set
@@ -83,7 +86,10 @@ class HomeLayout(context: Context, private val scope: CoroutineScope) {
 
     init {
         scope.launch {
-            items = decode(store.data.first()[KEY_ITEMS])
+            val prefs = store.data.first()
+            val decoded = decode(prefs[KEY_ITEMS])
+            items = decoded
+            seeded = prefs[KEY_SEEDED] == true || decoded.isNotEmpty()
             loaded = true
         }
     }
@@ -124,7 +130,40 @@ class HomeLayout(context: Context, private val scope: CoroutineScope) {
     fun move(id: String, to: Cell) =
         commit(items.map { if (it.id == id) it.movedTo(to.page, to.col, to.row) else it })
 
+    fun canResize(item: HomeWidget, newSpanX: Int, newSpanY: Int): Boolean {
+        val sx = newSpanX.coerceIn(1, HOME_COLS)
+        val sy = newSpanY.coerceIn(1, HOME_ROWS)
+        if (sx != newSpanX || sy != newSpanY) return false
+        return canPlace(item.copy(spanX = sx, spanY = sy), item.page, item.col, item.row)
+    }
+
+    fun resizeWidget(id: String, newSpanX: Int, newSpanY: Int): Boolean {
+        val current = items.firstOrNull { it.id == id } as? HomeWidget ?: return false
+        if (newSpanX == current.spanX && newSpanY == current.spanY) return false
+        if (!canResize(current, newSpanX, newSpanY)) return false
+        val resized = current.copy(spanX = newSpanX, spanY = newSpanY)
+        commit(items.map { if (it.id == id) resized else it })
+        return true
+    }
+
     fun remove(id: String) = commit(items.filterNot { it.id == id })
+
+    /** Seeds page 0 once for brand-new installs; clearing all items later will not re-seed. */
+    fun seedIfNeeded(appKeys: List<String>, maxCount: Int = 16) {
+        if (!loaded || seeded || appKeys.isEmpty()) return
+        val limit = minOf(appKeys.size, maxCount, HOME_COLS * HOME_ROWS)
+        val initial = (0 until limit).map { i ->
+            HomeApp(appKeys[i], page = 0, col = i % HOME_COLS, row = i / HOME_COLS)
+        }
+        seeded = true
+        items = initial
+        scope.launch {
+            store.edit {
+                it[KEY_ITEMS] = encode(initial)
+                it[KEY_SEEDED] = true
+            }
+        }
+    }
 
     fun addApp(key: String, startPage: Int) {
         if (!loaded || items.any { it is HomeApp && it.appKey == key }) return
@@ -166,8 +205,14 @@ class HomeLayout(context: Context, private val scope: CoroutineScope) {
 
     private fun commit(next: List<HomeItem>) {
         if (!loaded || next == items) return
+        seeded = true
         items = next
-        scope.launch { store.edit { it[KEY_ITEMS] = encode(next) } }
+        scope.launch {
+            store.edit {
+                it[KEY_ITEMS] = encode(next)
+                it[KEY_SEEDED] = true
+            }
+        }
     }
 }
 

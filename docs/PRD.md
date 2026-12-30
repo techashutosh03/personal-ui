@@ -50,10 +50,12 @@ Done when (acceptance criteria):
 - Search pill opens Spotlight and closes the drawer.
 - Every close resets scroll positions to index `0` and closes any open folder.
 
-Feature: Wallpaper tone adaptation
-What it does: Listens to `WallpaperManager.OnColorsChangedListener` and updates glass tint live.
+Feature: Wallpaper tone adaptation & Settings sheet
+What it does: Listens to `WallpaperManager.OnColorsChangedListener` (300 ms debounced) and adapts glass tint + system bar icon contrast live. A Material-free `SettingsSheet` (reachable via the edit-mode `Settings` pill) lets the user override appearance (`Auto` / `Light` / `Dark` persisted in `ThemePrefs`), toggle swipe-down (`Search` / `Alerts`), open Notification badges & Double-tap lock system settings, and view About.
 Done when (acceptance criteria):
-- Uses `HINT_SUPPORTS_DARK_TEXT` on API 31+ and `primaryColor.luminance() > 0.6f` on API 28–30.
+- Uses `HINT_SUPPORTS_DARK_TEXT` on API 31+ and `primaryColor.luminance() > 0.6f` on API 28–30 when `ThemePrefs.mode == GlassTheme.Auto`.
+- `Light` / `Dark` override persists across force-stop and updates both glass tint and system bar icon contrast.
+- Home press and Back dismiss `SettingsSheet`.
 
 Feature: Spotlight search overlay
 What it does: Pull-down translucent overlay supporting instant app ranking (exact/prefix/word-start/initials/substring), recursive-descent math calculator, debounced contacts lookup (`READ_CONTACTS`), and web search fallback.
@@ -72,6 +74,8 @@ Done when (acceptance criteria):
 - Container-level `PointerEventPass.Initial` handler survives page flips mid-drag.
 - Long-press on an app without moving opens the root context menu; double-tap empty space locks the screen.
 - Home press resets pager back to page 0.
+- First launch seeds up to 16 apps onto page 0 (persisted via `seeded` flag so clearing the home screen stays empty).
+- In edit mode, icons jiggle softly in the draw phase and resizable widgets show a bottom-end resize handle with a live ghost preview outline respecting provider min/max bounds and grid collisions.
 - `HomeLayout.sync()` reconciles uninstalled apps and newly added/deleted widgets while keeping un-loaded state intact.
 
 Feature: Notification badges
@@ -92,7 +96,6 @@ Done when (acceptance criteria):
 ## 7. Not in this version (non-goals)
 - Drag-to-dock from drawer/home or dock↔home dragging.
 - iOS-style collision reflow (drops snap to nearest free cell).
-- Widget resizing and edit-mode icon jiggle.
 - Dynamic grid rows/columns for font-scale changes (fixed 4×5).
 - Context menu exit spring animation (currently disappears immediately on dismiss).
 - Sticky letter headers in `LazyVerticalGrid`.
@@ -105,7 +108,7 @@ Done when (acceptance criteria):
 ## 8. MVP scope
 Must have: Manifest HOME intent + `BadgeListenerService` + `GestureService`, wallpaper theme, `AppRepository`, `AppCategory`, `GesturePrefs`, `DockPins`, `HomeLayout`, `GlassCard`, `ControlGlass`, `WindowBlur`, `WallpaperTone`, `HomeScreen`, `HomePager`, `AppPickerSheet`, `FloatingDock`, `BadgeBubble`, `AppMenuHost`, `AppDrawer` (`DrawerModel`, `AlphabetRail`, `AppLibrary`), `SearchOverlay`, `Pressable`, `WidgetController`, `WidgetPicker`, `LauncherRoot`, `MainActivity`.
 Nice to have: Route permanently denied `READ_CONTACTS` to App Settings, 4dp grid polish, handle `ActivityNotFoundException` on widget configure launch, ICU `AlphabeticIndex`, surface DataStore write errors, responsive dock slot width on `< 344.dp` screens.
-Later: Category overrides, sticky headers, collision reflow, widget resizing, icon jiggle, Baseline Profile, squircle `Shape`, degree mode option for trig, split top-third shade vs lower Spotlight gesture, dock↔home dragging.
+Later: Category overrides, sticky headers, collision reflow, Baseline Profile, squircle `Shape`, degree mode option for trig, split top-third shade vs lower Spotlight gesture, dock↔home dragging.
 
 ## 9. Success metrics
 - Release build (with R8) shows smooth 1:1 drawer tracking and spring settle on target device.

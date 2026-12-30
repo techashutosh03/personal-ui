@@ -178,6 +178,41 @@ private fun SearchContent(
                 glass = glass,
                 focusRequester = focusRequester,
             )
+            Spacer(Modifier.height(8.dp))
+            SearchChips(
+                glass = glass,
+                onApps = {
+                    runCatching { focusRequester.requestFocus() }
+                    keyboard?.show()
+                },
+                onWeb = {
+                    if (state.query.isNotBlank()) {
+                        context.openWeb(state.query.trim())
+                        state.close()
+                    } else {
+                        context.openWebSearch()
+                        state.close()
+                    }
+                },
+                onMath = {
+                    val calcResult = state.results.filterIsInstance<SearchItem.Calc>().firstOrNull()
+                    if (calcResult != null) {
+                        context.copyToClipboard(calcResult.result)
+                    } else {
+                        runCatching { focusRequester.requestFocus() }
+                        keyboard?.show()
+                    }
+                },
+                onContacts = {
+                    val contactsGrant = state.results.any { it === SearchItem.GrantContacts }
+                    if (contactsGrant) {
+                        onRequestContacts()
+                    } else {
+                        context.openContactsApp()
+                        state.close()
+                    }
+                },
+            )
 
             if (state.results.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
@@ -349,6 +384,18 @@ private const val WEB_SEARCH_URL = "https://www.google.com/search?q=" // swap fo
 
 private fun Context.openWeb(query: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(WEB_SEARCH_URL + Uri.encode(query)))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try { startActivity(intent) } catch (_: ActivityNotFoundException) { }
+}
+
+private fun Context.openWebSearch() {
+    val intent = Intent(Intent.ACTION_WEB_SEARCH)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try { startActivity(intent) } catch (_: ActivityNotFoundException) { }
+}
+
+private fun Context.openContactsApp() {
+    val intent = Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try { startActivity(intent) } catch (_: ActivityNotFoundException) { }
 }
