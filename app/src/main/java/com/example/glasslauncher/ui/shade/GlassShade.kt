@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -195,6 +196,7 @@ fun GlassShade(
                     translationY = -(1f - p) * 56.dp.toPx()
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
+                .displayCutoutPadding()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp),
         ) {

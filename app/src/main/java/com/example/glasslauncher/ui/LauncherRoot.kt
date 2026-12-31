@@ -71,11 +71,15 @@ private class HomeGestures(
 
     private var mode = Mode.None
 
-    fun onDelta(dy: Float) {
+    fun onDelta(dy: Float, startXFraction: Float) {
         if (mode == Mode.None && dy != 0f) {
             mode = when {
                 dy < 0f -> Mode.Drawer
-                prefs.swipeDown == SwipeDownAction.Notifications -> Mode.Shade
+                prefs.swipeDown == SwipeDownAction.Notifications -> {
+                    // Split shade: right half opens Quick Settings Controls, left half opens Notifications.
+                    shade.selectedTab = if (startXFraction >= 0.5f) 1 else 0
+                    Mode.Shade
+                }
                 else -> Mode.Search
             }
         }
@@ -194,11 +198,12 @@ fun LauncherRoot(
                                         if (abs(totalDx) > abs(totalDy)) return@awaitEachGesture
                                         locked = true
                                         change.consume()
-                                        homeGestures.onDelta(totalDy)
+                                        val startXFrac = if (size.width > 0) down.position.x / size.width.toFloat() else 0f
+                                        homeGestures.onDelta(totalDy, startXFrac)
                                     }
                                 } else {
                                     change.consume()
-                                    if (delta.y != 0f) homeGestures.onDelta(delta.y)
+                                    if (delta.y != 0f) homeGestures.onDelta(delta.y, 0f)
                                 }
                             }
                             if (locked) homeGestures.onStop(tracker.calculateVelocity().y)
@@ -220,6 +225,8 @@ fun LauncherRoot(
                     gesturePrefs = gesturePrefs,
                     glass = glass,
                     menu = menu,
+                    onOpenNotifications = { shade.open(tab = 0) },
+                    onOpenControls = { shade.open(tab = 1) },
                     onOpenSettings = onOpenSettings,
                     onLaunch = onLaunch,
                     dock = { mod ->

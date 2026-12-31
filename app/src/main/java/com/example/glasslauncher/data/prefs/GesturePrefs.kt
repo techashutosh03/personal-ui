@@ -35,7 +35,7 @@ class GesturePrefs(context: Context) {
 
     private fun load(): SwipeDownAction =
         runCatching { SwipeDownAction.valueOf(prefs.getString(KEY_SWIPE_DOWN, null).orEmpty()) }
-            .getOrDefault(SwipeDownAction.Spotlight)
+            .getOrDefault(SwipeDownAction.Notifications)
 
     private companion object {
         const val KEY_SWIPE_DOWN = "swipe_down"

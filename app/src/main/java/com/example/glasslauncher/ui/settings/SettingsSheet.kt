@@ -352,7 +352,7 @@ fun SettingsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(text = "Glass Launcher", style = RowTitleStyle)
                 BasicText(
-                    text = "Version 1.1.0 · Drag apps onto each other to create folders",
+                    text = "Version 1.1.1 · Drag apps onto each other to create folders",
                     style = SubtitleStyle,
                 )
             }

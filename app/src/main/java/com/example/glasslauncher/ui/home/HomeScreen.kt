@@ -63,6 +63,8 @@ fun HomeScreen(
     gesturePrefs: GesturePrefs,
     glass: GlassStyle,
     menu: AppMenuState,
+    onOpenNotifications: () -> Unit,
+    onOpenControls: () -> Unit,
     onOpenSettings: () -> Unit,
     onLaunch: (AppModel) -> Unit,
     dock: @Composable (Modifier) -> Unit,
@@ -113,11 +115,13 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().displayCutoutPadding().statusBarsPadding()) {
             TopStrip(
                 editing = editing,
                 drag = drag,
                 gesturePrefs = gesturePrefs,
+                onOpenNotifications = onOpenNotifications,
+                onOpenControls = onOpenControls,
                 onAddApp = { appPicker = true },
                 onAddWidget = { widgets.pickerOpen = true },
                 onOpenSettings = onOpenSettings,
@@ -182,6 +186,8 @@ private fun TopStrip(
     editing: Boolean,
     drag: HomeDrag,
     gesturePrefs: GesturePrefs,
+    onOpenNotifications: () -> Unit,
+    onOpenControls: () -> Unit,
     onAddApp: () -> Unit,
     onAddWidget: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -219,6 +225,11 @@ private fun TopStrip(
                 Spacer(Modifier.width(8.dp))
                 Pill("Done", accent = true, onClick = onDone)
             }
+        } else {
+            GlassStatusBar(
+                onOpenNotifications = onOpenNotifications,
+                onOpenControls = onOpenControls,
+            )
         }
     }
 }

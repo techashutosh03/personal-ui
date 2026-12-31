@@ -6,12 +6,12 @@ Every feature in this guide runs **100% on stock, non-rooted Android** (includin
 
 ---
 
-## 1. In-Launcher Glass Notification Shade & Quick Controls
+## 1. Custom Glass Status Bar, Notification Shade & Quick Controls
 
-- **Files:** `ui/shade/GlassShade.kt`, `ui/shade/SystemControls.kt`, `ui/shade/ShadeIcons.kt`, `services/BadgeListenerService.kt`, `services/BadgeStore.kt`
+- **Files:** `ui/home/GlassStatusBar.kt`, `ui/shade/GlassShade.kt`, `ui/shade/SystemControls.kt`, `ui/shade/ShadeIcons.kt`, `services/BadgeListenerService.kt`, `services/BadgeStore.kt`
 - **How to use:**
-  1. Open **Settings** (long-press empty home space -> **Settings**) and set **Swipe down on home** to **Alerts**.
-  2. Swipe down anywhere on the home screen to pull open the glass shade with live backdrop blur.
+  1. On the home screen, the stock status bar is replaced by two frosted glass pills below the camera cutout: tap the **top-left pill** (clock + notification count) for **Notifications**, or the **top-right pill** (Wi-Fi + battery % + sliders) for **Quick Controls**.
+  2. You can also **swipe down on the left half** of the home screen for **Glass Notifications**, or **swipe down on the right half** for **Glass Quick Controls** (enabled by default; toggleable in **Settings** -> **Swipe down on home**).
   3. Switch between **Notifications** (tap to open, swipe horizontally or tap **✕** to dismiss, tap **Clear all** to clear dismissible alerts) and **Controls** (Internet panel, Bluetooth settings, Flashlight toggle, Auto-rotate toggle, Sound panel, Lock screen, Brightness slider, Media volume slider).
   4. Tap the top-right stock-shade button (or **Open Samsung shade**) whenever you want One UI's system shade.
 - **What it performs:** Reads active notifications via `NotificationListenerService`, controls flashlight via `CameraManager.setTorchMode`, adjusts media volume via `AudioManager`, adjusts brightness and auto-rotate via `Settings.System` (when **Modify system settings** is granted), and locks the screen via `GestureService`.

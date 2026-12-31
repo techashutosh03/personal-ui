@@ -18,6 +18,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.glasslauncher.data.AppRepository
 import com.example.glasslauncher.data.prefs.DockPins
@@ -70,6 +72,8 @@ class MainActivity : ComponentActivity() {
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = effectiveIsLight
                     isAppearanceLightNavigationBars = effectiveIsLight
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.statusBars())
                 }
             }
 
