@@ -36,7 +36,7 @@ Read the relevant files in `docs/` before any significant change:
 - `GestureActions.kt` `expandNotificationsPanel()` is a hidden unsupported API; verify on Android 14/15 devices (gracefully falls back to Spotlight if blocked).
 - `HomeScreen.kt` `Pill` uses `14.dp` horizontal / `9.dp` vertical padding; `WidgetPicker.kt` / `AppPickerSheet.kt` / `HomePager.kt` use text glyphs (`✕`, `＋`, `✓`) (flagged for future `unslop` polish pass alongside `SearchOverlay.kt`).
 - `AppIcon` in `Dock.kt` can be refactored onto `ui/common/Pressable.kt`.
-- Gradle wrapper scripts (`gradlew`, `gradle/wrapper/*`) are not yet generated (root/app `.gradle.kts`, `gradle.properties`, `proguard-rules.pro`, and adaptive `@mipmap/ic_launcher` are scaffolded; open in Android Studio or run `gradle wrapper` once JDK/Android SDK are installed).
+- Local build verified with `JAVA_HOME=/opt/homebrew/opt/openjdk@17 gradle :app:assembleRelease` (`app-release.apk`, `2.2 MB`). The generated `gradle/wrapper/` points to `8.10.2` (timed out downloading; re-run `gradle wrapper` or use `gradle` directly).
 - Remember to remove the debug `signingConfig` from `app/build.gradle.kts`'s `release` buildType before shipping outside local testing.
 - Verify `window.setBackgroundBlurRadius(...)` renders over the wallpaper on target OEM devices (requires `windowIsTranslucent="true"` and may behave differently if `windowBackground` is fully transparent on some Android builds).
 

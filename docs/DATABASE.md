@@ -3,8 +3,11 @@
 ## 1. Engine
 Database:
 - **Jetpack DataStore Preferences** (`name = "dock_pins"`, key `"pins"`): newline-delimited ordered list of `AppModel.key` values. `null` = uncustomized (defaults to first 4 apps), `""` = explicitly empty dock.
-- **Jetpack DataStore Preferences** (`name = "home_layout"`, keys `"items"` and `"seeded"`): newline-delimited pipe-encoded records (`A|appKey|page|col|row` and `W|widgetId|page|col|row|spanX|spanY`), plus boolean `"seeded"` flag so first-run auto-seeding runs once and never re-populates a user-cleared home screen.
+- **Jetpack DataStore Preferences** (`name = "home_layout"`, keys `"items"` and `"seeded"`): newline-delimited pipe-encoded records (`A|appKey|page|col|row`, `F|folderId|title|key1,key2,...|page|col|row`, and `W|widgetId|page|col|row|spanX|spanY`), plus boolean `"seeded"` flag so first-run auto-seeding runs once and never re-populates a user-cleared home screen.
+- **Jetpack DataStore Preferences** (`name = "launcher_prefs"`, keys `"grid_preset"`, `"icon_shape"`, `"icon_pack"`, `"hidden_apps"`): stores `GridPreset` (`Compact4x5`, `Tall4x6`, `Wide5x5`, `Dense5x6`), `IconShapeOption` (`System`, `Squircle`, `Circle`, `Rounded`), third-party icon pack package name, and newline-delimited hidden app keys.
+- **Jetpack DataStore Preferences** (`name = "app_usage"`, key `"stats"`): newline-delimited pipe-encoded offline launch records (`appKey|count|lastLaunchMs`) for zero-permission frequent-app prediction.
 - **Jetpack DataStore Preferences** (`name = "theme_prefs"`, key `"glass_theme"`): `GlassTheme` enum name (`Auto` / `Light` / `Dark`, default `Auto`).
+- **JSON Backup/Restore (`LauncherBackup`)**: versioned JSON export/import via Android Storage Access Framework (`CreateDocument` / `OpenDocument`) covering theme, swipe-down, grid preset, icon shape, icon pack, hidden apps, dock pins, and home apps/folders.
 - **`SharedPreferences`** (`"widgets"`, `MODE_PRIVATE`): comma-separated `AppWidget` IDs (`key = "ids"`).
 - **`SharedPreferences`** (`"gestures"`, `MODE_PRIVATE`): `SwipeDownAction` enum name (`key = "swipe_down"`, default `Spotlight`).
 App list, badge counts, and service connection state live in memory (`StateFlow`).

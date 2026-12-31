@@ -61,6 +61,15 @@ class DockPins(
 
     fun reorder(newOrder: List<AppModel>) = commit(newOrder.take(MAX_PINS))
 
+    fun currentKeys(): List<String> = dock.map { it.key }
+
+    fun restoreKeys(restoredKeys: List<String>) {
+        val limited = restoredKeys.distinct().take(MAX_PINS)
+        keys = limited
+        recompute(apps.value)
+        scope.launch { store.edit { it[KEY_PINS] = limited.joinToString("\n") } }
+    }
+
     private fun commit(list: List<AppModel>) {
         val newKeys = list.map { it.key }
         keys = newKeys

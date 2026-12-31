@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import com.example.glasslauncher.data.AppModel
+import com.example.glasslauncher.data.prefs.LocalIconShape
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.glass.GlassStyle
 import com.example.glasslauncher.ui.glass.glassCard
@@ -311,10 +313,13 @@ fun AppIcon(
                 }
             },
     ) {
+        val iconShape = LocalIconShape.current.toShape()
         Image(
             bitmap = app.icon,
             contentDescription = app.label,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .let { m -> if (iconShape != null) m.clip(iconShape) else m },
         )
         BadgeBubble(app, Modifier.align(Alignment.TopEnd))
     }

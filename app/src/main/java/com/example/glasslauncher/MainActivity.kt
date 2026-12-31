@@ -23,7 +23,9 @@ import com.example.glasslauncher.data.AppRepository
 import com.example.glasslauncher.data.prefs.DockPins
 import com.example.glasslauncher.data.prefs.GesturePrefs
 import com.example.glasslauncher.data.prefs.HomeLayout
+import com.example.glasslauncher.data.prefs.LauncherPrefs
 import com.example.glasslauncher.data.prefs.ThemePrefs
+import com.example.glasslauncher.data.prefs.UsagePrefs
 import com.example.glasslauncher.ui.LauncherRoot
 import com.example.glasslauncher.ui.drawer.DrawerState
 import com.example.glasslauncher.ui.glass.GlassDefaults
@@ -31,6 +33,7 @@ import com.example.glasslauncher.ui.glass.rememberWallpaperIsLight
 import com.example.glasslauncher.ui.menu.AppMenuState
 import com.example.glasslauncher.ui.search.ContactsSource
 import com.example.glasslauncher.ui.search.SearchState
+import com.example.glasslauncher.ui.shade.ShadeState
 import com.example.glasslauncher.ui.widgets.WidgetController
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -40,6 +43,8 @@ class MainActivity : ComponentActivity() {
     private val widgets by lazy { WidgetController(this) }
     private val gesturePrefs by lazy { GesturePrefs(this) }
     private val themePrefs by lazy { ThemePrefs(applicationContext, lifecycleScope) }
+    private val launcherPrefs by lazy { LauncherPrefs(applicationContext, lifecycleScope) }
+    private val usagePrefs by lazy { UsagePrefs(applicationContext, lifecycleScope) }
     private val layout by lazy { HomeLayout(applicationContext, lifecycleScope) }
     private val pins by lazy { DockPins(applicationContext, repo.apps, lifecycleScope) }
     private val menu = AppMenuState()
@@ -73,14 +78,24 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val drawer = remember { DrawerState(scope) }
             val search = remember {
-                SearchState(scope, ContactsSource(applicationContext), repo.apps)
+                SearchState(scope, ContactsSource(applicationContext), repo.apps, usagePrefs, launcherPrefs)
             }
+            val shade = remember { ShadeState(scope) }
             var settingsOpen by remember { mutableStateOf(false) }
+            val iconPacks = remember(apps) { repo.installedIconPacks() }
+
+            LaunchedEffect(launcherPrefs.gridPreset, layout.loaded) {
+                layout.setGrid(launcherPrefs.gridPreset.cols, launcherPrefs.gridPreset.rows)
+            }
+            LaunchedEffect(launcherPrefs.iconPackPackage) {
+                repo.setIconPack(launcherPrefs.iconPackPackage)
+            }
             LaunchedEffect(search) { search.run() }
             LaunchedEffect(Unit) {
                 homePressed.collect {
                     drawer.close()
                     search.close()
+                    shade.close()
                     widgets.editing = false
                     widgets.pickerOpen = false
                     settingsOpen = false
@@ -90,12 +105,16 @@ class MainActivity : ComponentActivity() {
 
             LauncherRoot(
                 apps = apps,
+                iconPacks = iconPacks,
                 glass = glass,
                 drawer = drawer,
                 search = search,
+                shade = shade,
                 widgets = widgets,
                 gesturePrefs = gesturePrefs,
                 themePrefs = themePrefs,
+                launcherPrefs = launcherPrefs,
+                usagePrefs = usagePrefs,
                 layout = layout,
                 pins = pins,
                 menu = menu,
@@ -103,7 +122,10 @@ class MainActivity : ComponentActivity() {
                 onOpenSettings = { settingsOpen = true },
                 onCloseSettings = { settingsOpen = false },
                 onAppInfo = repo::showInfo,
-                onLaunch = repo::launch,
+                onLaunch = { app ->
+                    usagePrefs.recordLaunch(app.key)
+                    repo.launch(app)
+                },
             )
         }
     }

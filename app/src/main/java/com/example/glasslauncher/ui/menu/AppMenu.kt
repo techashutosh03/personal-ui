@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.glasslauncher.data.AppModel
 import com.example.glasslauncher.data.prefs.DockPins
+import com.example.glasslauncher.data.prefs.LauncherPrefs
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.common.Pressable
 import com.example.glasslauncher.ui.glass.ControlGlass
@@ -60,11 +61,16 @@ private val ItemHeight = 48.dp
 
 /** Topmost layer. Not composed while closed. */
 @Composable
-fun AppMenuHost(state: AppMenuState, pins: DockPins, onAppInfo: (AppModel) -> Unit) {
+fun AppMenuHost(
+    state: AppMenuState,
+    pins: DockPins,
+    launcherPrefs: LauncherPrefs,
+    onAppInfo: (AppModel) -> Unit,
+) {
     val target = state.target ?: return
     BackHandler { state.dismiss() }
     key(target.app.key) {
-        MenuLayer(target, pins, onDismiss = state::dismiss, onAppInfo = onAppInfo)
+        MenuLayer(target, pins, launcherPrefs, onDismiss = state::dismiss, onAppInfo = onAppInfo)
     }
 }
 
@@ -72,15 +78,22 @@ fun AppMenuHost(state: AppMenuState, pins: DockPins, onAppInfo: (AppModel) -> Un
 private fun MenuLayer(
     target: MenuTarget,
     pins: DockPins,
+    launcherPrefs: LauncherPrefs,
     onDismiss: () -> Unit,
     onAppInfo: (AppModel) -> Unit,
 ) {
     val app = target.app
+    val hidden = launcherPrefs.isHidden(app.key)
     val items = buildList {
         when {
             pins.isPinned(app) -> add(MenuItem("Remove from Dock") { pins.unpin(app) })
             pins.isFull -> add(MenuItem("Dock is full", enabled = false) {})
             else -> add(MenuItem("Add to Dock") { pins.pin(app) })
+        }
+        if (hidden) {
+            add(MenuItem("Unhide from drawer") { launcherPrefs.unhide(app.key) })
+        } else {
+            add(MenuItem("Hide from drawer") { launcherPrefs.hide(app.key) })
         }
         add(MenuItem("App info") { onAppInfo(app) })
     }

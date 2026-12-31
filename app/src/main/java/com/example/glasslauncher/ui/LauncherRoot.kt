@@ -23,11 +23,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.example.glasslauncher.data.AppModel
+import com.example.glasslauncher.data.IconPackInfo
 import com.example.glasslauncher.data.prefs.DockPins
 import com.example.glasslauncher.data.prefs.GesturePrefs
 import com.example.glasslauncher.data.prefs.HomeLayout
+import com.example.glasslauncher.data.prefs.LauncherPrefs
+import com.example.glasslauncher.data.prefs.LocalIconShape
 import com.example.glasslauncher.data.prefs.SwipeDownAction
 import com.example.glasslauncher.data.prefs.ThemePrefs
+import com.example.glasslauncher.data.prefs.UsagePrefs
 import com.example.glasslauncher.services.BadgeStore
 import com.example.glasslauncher.services.GestureActions
 import com.example.glasslauncher.ui.drawer.AppDrawer
@@ -44,6 +48,8 @@ import com.example.glasslauncher.ui.menu.LocalAppMenu
 import com.example.glasslauncher.ui.search.SearchOverlay
 import com.example.glasslauncher.ui.search.SearchState
 import com.example.glasslauncher.ui.settings.SettingsSheet
+import com.example.glasslauncher.ui.shade.GlassShade
+import com.example.glasslauncher.ui.shade.ShadeState
 import com.example.glasslauncher.ui.widgets.WidgetController
 import com.example.glasslauncher.ui.widgets.WidgetPicker
 import kotlin.math.abs
@@ -53,20 +59,17 @@ import kotlin.math.abs
  * mode and it stays locked until release:
  *   up                      -> drawer (follows the finger)
  *   down, setting=Spotlight -> search (follows the finger)
- *   down, setting=Alerts    -> notification shade (fires once, no tracking)
+ *   down, setting=Alerts    -> in-launcher Glass Shade & Controls (follows the finger)
  */
 private class HomeGestures(
     private val drawer: DrawerState,
     private val search: SearchState,
+    private val shade: ShadeState,
     private val prefs: GesturePrefs,
-    private val shadeThresholdPx: Float,
-    private val onShade: () -> Unit,
 ) {
     private enum class Mode { None, Drawer, Search, Shade }
 
     private var mode = Mode.None
-    private var shadeTravel = 0f
-    private var shadeFired = false
 
     fun onDelta(dy: Float) {
         if (mode == Mode.None && dy != 0f) {
@@ -75,19 +78,11 @@ private class HomeGestures(
                 prefs.swipeDown == SwipeDownAction.Notifications -> Mode.Shade
                 else -> Mode.Search
             }
-            shadeTravel = 0f
-            shadeFired = false
         }
         when (mode) {
             Mode.Drawer -> drawer.dragByPx(dy)
             Mode.Search -> search.dragByPx(dy)
-            Mode.Shade -> if (!shadeFired) {
-                shadeTravel = (shadeTravel + dy).coerceAtLeast(0f) // reversing cancels progress
-                if (shadeTravel >= shadeThresholdPx) {
-                    shadeFired = true
-                    onShade()
-                }
-            }
+            Mode.Shade -> shade.dragByPx(dy)
             Mode.None -> Unit
         }
     }
@@ -96,27 +91,26 @@ private class HomeGestures(
         when (mode) {
             Mode.Drawer -> drawer.settlePx(velocityY)
             Mode.Search -> search.settlePx(velocityY)
-            // A short, fast flick should count even if it never reached the distance threshold.
-            Mode.Shade -> if (!shadeFired && shadeTravel > 0f && velocityY > FLICK_PX_PER_S) onShade()
+            Mode.Shade -> shade.settlePx(velocityY)
             Mode.None -> Unit
         }
         mode = Mode.None
-    }
-
-    private companion object {
-        const val FLICK_PX_PER_S = 1500f
     }
 }
 
 @Composable
 fun LauncherRoot(
     apps: List<AppModel>,
+    iconPacks: List<IconPackInfo>,
     glass: GlassStyle,
     drawer: DrawerState,
     search: SearchState,
+    shade: ShadeState,
     widgets: WidgetController,
     gesturePrefs: GesturePrefs,
     themePrefs: ThemePrefs,
+    launcherPrefs: LauncherPrefs,
+    usagePrefs: UsagePrefs,
     layout: HomeLayout,
     pins: DockPins,
     menu: AppMenuState,
@@ -126,37 +120,33 @@ fun LauncherRoot(
     onAppInfo: (AppModel) -> Unit,
     onLaunch: (AppModel) -> Unit,
 ) {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    val shadePx = with(LocalDensity.current) { 48.dp.toPx() }
     val editingNow by rememberUpdatedState(widgets.editing)
 
     val blurEnabled = rememberBlurEnabled()
     WindowBackdropBlur(
         enabled = blurEnabled,
-        progress = { maxOf(drawer.progress.value, search.progress.value) },
+        progress = { maxOf(drawer.progress.value, search.progress.value, shade.progress.value) },
     )
 
-    val homeGestures = remember(drawer, search, gesturePrefs, shadePx) {
+    val homeGestures = remember(drawer, search, shade, gesturePrefs) {
         HomeGestures(
             drawer = drawer,
             search = search,
+            shade = shade,
             prefs = gesturePrefs,
-            shadeThresholdPx = shadePx,
-            onShade = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                // If neither the service nor the hidden API works, don't swallow the gesture.
-                if (!GestureActions.openNotifications(context)) search.open()
-            },
         )
     }
 
     // Not read here, so the root never recomposes on badge changes; each badge reads it itself.
     val badgeCounts = BadgeStore.counts.collectAsState()
+    val frequentApps = remember(apps, launcherPrefs.hiddenKeys, usagePrefs.version) {
+        usagePrefs.topApps(apps, hiddenKeys = launcherPrefs.hiddenKeys, limit = 4)
+    }
 
     CompositionLocalProvider(
         LocalBadgeCounts provides badgeCounts,
         LocalAppMenu provides menu,
+        LocalIconShape provides launcherPrefs.iconShape,
     ) {
         Box(
             Modifier
@@ -165,6 +155,7 @@ fun LauncherRoot(
                     val h = it.height.toFloat().coerceAtLeast(1f)
                     drawer.heightPx = h
                     search.travelPx = h * 0.3f
+                    shade.travelPx = h * 0.55f
                 },
         ) {
             // Home layer: yields to consumed child drags (HomePager drag/HorizontalPager)
@@ -214,7 +205,8 @@ fun LauncherRoot(
                         }
                     }
                     .graphicsLayer {
-                        val p = maxOf(drawer.progress.value, search.progress.value).coerceIn(0f, 1f)
+                        val p = maxOf(drawer.progress.value, search.progress.value, shade.progress.value)
+                            .coerceIn(0f, 1f)
                         alpha = 1f - p
                         scaleX = 1f - 0.06f * p
                         scaleY = 1f - 0.06f * p
@@ -245,6 +237,8 @@ fun LauncherRoot(
             AppDrawer(
                 state = drawer,
                 apps = apps,
+                frequentApps = frequentApps,
+                hiddenKeys = launcherPrefs.hiddenKeys,
                 glass = glass,
                 blurEnabled = blurEnabled,
                 onLaunch = { app ->
@@ -264,6 +258,13 @@ fun LauncherRoot(
                 onLaunchApp = onLaunch,
             )
 
+            GlassShade(
+                state = shade,
+                glass = glass,
+                blurEnabled = blurEnabled,
+                onOpenLauncherSettings = onOpenSettings,
+            )
+
             // Topmost. Not composed while closed, so it costs nothing and can't eat touches.
             if (widgets.pickerOpen) {
                 WidgetPicker(controller = widgets, onDismiss = { widgets.pickerOpen = false })
@@ -271,13 +272,23 @@ fun LauncherRoot(
 
             if (settingsOpen) {
                 SettingsSheet(
+                    apps = apps,
+                    iconPacks = iconPacks,
                     themePrefs = themePrefs,
                     gesturePrefs = gesturePrefs,
+                    launcherPrefs = launcherPrefs,
+                    pins = pins,
+                    layout = layout,
                     onDismiss = onCloseSettings,
                 )
             }
 
-            AppMenuHost(state = menu, pins = pins, onAppInfo = onAppInfo)
+            AppMenuHost(
+                state = menu,
+                pins = pins,
+                launcherPrefs = launcherPrefs,
+                onAppInfo = onAppInfo,
+            )
         }
     }
 }

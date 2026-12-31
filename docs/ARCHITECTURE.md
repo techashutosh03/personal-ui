@@ -10,8 +10,8 @@ Why: Keeps APK size, method count, and cold-start latency minimal for a home scr
 ## 3. Tech stack
 - Language: Kotlin
 - UI: Jetpack Compose (`androidx.compose.ui:ui`, `androidx.compose.foundation:foundation`) via Compose BOM `2024.09+`
-- Platform: Android (`minSdk 28`), `activity-compose`, `core-ktx`, `lifecycle-runtime-ktx`, `androidx.datastore:datastore-preferences:1.1.1+`
-- System APIs: `LauncherApps`, `WallpaperManager`, `WindowManager` (`setBackgroundBlurRadius` / `isCrossWindowBlurEnabled`)
+- Platform: Android (`minSdk 28`, `compileSdk 35`, `targetSdk 35`), `activity-compose`, `core-ktx`, `lifecycle-runtime-ktx`, `androidx.datastore:datastore-preferences:1.1.1`, `androidx.profileinstaller:profileinstaller:1.4.1` (with `app/src/main/baseline-prof.txt`)
+- System APIs: `LauncherApps`, `WallpaperManager`, `WindowManager` (`setBackgroundBlurRadius` / `isCrossWindowBlurEnabled`), `MediaSessionManager`, `NotificationListenerService`, `AccessibilityService`, `CameraManager`, `AudioManager`, Storage Access Framework (`CreateDocument` / `OpenDocument`)
 
 ## 4. Components and their jobs
 - `MainActivity`: Edge-to-edge setup (with `isNavigationBarContrastEnforced = false` on API 29+ and live system bar icon contrast from `wallpaperIsLight`), owns `AppRepository` (`start()`/`stop()`), tracks `HOME` `onNewIntent`, composes `LauncherRoot`.
@@ -41,7 +41,13 @@ Why: Keeps APK size, method count, and cold-start latency minimal for a home scr
 - `ui/widgets/`: `WidgetController` (`AppWidgetHost`, `SharedPreferences` ID list, bind/configure flow, `createHostView(id)` overload) and `WidgetPicker` (glass sheet decoding previews on `Dispatchers.Default`). *(Old `WidgetStack.kt` removed.)*
 - `ui/drawer/`: `DrawerModel` (`DrawerRow`, `DrawerIndex`, `LibraryGroup`, accent-stripping `buildDrawerIndex`, `buildLibraryGroups`), `AlphabetRail` (haptic fast-scroll + draw-phase glass bubble), `AppLibrary` (2×2 category cards + `CategoryFolder` expanding from tapped card center), and `AppDrawer` (`DrawerState`, touch-blocking root, wired `Search` pill, `DrawerTabs` toggle, scroll/folder reset on close).
 - `ui/search/`: `SearchItem` sealed hierarchy, `Calculator` recursive-descent parser, `ContactsSource` (`Dispatchers.IO`), `SearchState` (`AppIndex`, instant + debounced pipeline), `SearchBar` (Material-free `SearchChips` quick actions), `SearchOverlay` (IME-aware overlay, registered permission launcher).
-- `ui/settings/SettingsSheet`: Material-free glass bottom sheet (4dp grid) with spring `Auto` / `Light` / `Dark` segmented control, swipe-down toggle, notification/accessibility status shortcuts, and About section.
+- `data/IconPackLoader`: Discovers ADW/Nova/Go icon packs via `<queries>`, parses `appfilter.xml` off-main-thread, and caches themed bitmaps in an `LruCache`.
+- `data/prefs/LauncherPrefs`: Jetpack DataStore Preferences (`launcher_prefs`) storing configurable `GridPreset` (`4×5`, `4×6`, `5×5`, `5×6`), `IconShapeOption` (`System`, `Squircle`, `Circle`, `Rounded`), active icon pack package, and `hiddenKeys`.
+- `data/prefs/UsagePrefs`: Jetpack DataStore Preferences (`app_usage`) tracking offline recency-weighted launch counts for zero-permission frequent-app prediction in Spotlight and App Drawer.
+- `data/prefs/LauncherBackup`: Versioned JSON serializer (`org.json`) for SAF export/import of settings, dock pins, and home apps/folders.
+- `ui/home/HomeFolderOverlay`: Spring-animated glass folder overlay for user-created `HomeFolder` items (inline rename + remove apps).
+- `ui/shade/`: In-launcher Glass Notification Shade & Quick Controls (`GlassShade`, `SystemControls`, `ShadeIcons`, and `MediaControls` using `MediaSessionManager`).
+- `ui/settings/SettingsSheet`: Material-free glass bottom sheet (4dp grid) with theme mode, home grid preset, icon shape, icon pack switcher, hidden apps manager, swipe-down toggle, notification/accessibility shortcuts, and JSON Backup & Restore.
 - `ui/LauncherRoot`: Provides `LocalBadgeCounts` and `LocalAppMenu`, guards vertical `HomeGestures` against consumed child events and horizontal-dominant swipes (`VelocityTracker` on `Main` pass), hosts `HomeScreen` with dock slot, drawer, search, `WidgetPicker`, `SettingsSheet`, and `AppMenuHost`.
 
 ## 5. Diagram

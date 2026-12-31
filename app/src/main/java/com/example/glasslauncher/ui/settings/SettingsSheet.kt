@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -27,8 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,10 +44,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.glasslauncher.data.AppModel
+import com.example.glasslauncher.data.IconPackInfo
+import com.example.glasslauncher.data.prefs.DockPins
 import com.example.glasslauncher.data.prefs.GesturePrefs
 import com.example.glasslauncher.data.prefs.GlassTheme
+import com.example.glasslauncher.data.prefs.GridPreset
+import com.example.glasslauncher.data.prefs.HomeLayout
+import com.example.glasslauncher.data.prefs.IconShapeOption
+import com.example.glasslauncher.data.prefs.LauncherBackup
+import com.example.glasslauncher.data.prefs.LauncherPrefs
 import com.example.glasslauncher.data.prefs.SwipeDownAction
 import com.example.glasslauncher.data.prefs.ThemePrefs
 import com.example.glasslauncher.services.BadgeStore
@@ -51,7 +65,9 @@ import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.common.Pressable
 import com.example.glasslauncher.ui.glass.ControlGlass
 import com.example.glasslauncher.ui.glass.glassCard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Material-free in-window Settings sheet matching the launcher's glass surface system.
@@ -59,8 +75,13 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SettingsSheet(
+    apps: List<AppModel>,
+    iconPacks: List<IconPackInfo>,
     themePrefs: ThemePrefs,
     gesturePrefs: GesturePrefs,
+    launcherPrefs: LauncherPrefs,
+    pins: DockPins,
+    layout: HomeLayout,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -68,6 +89,47 @@ fun SettingsSheet(
     val progress = remember { Animatable(0f) }
     val badgesOn by BadgeStore.connected.collectAsState()
     val lockOn by GestureService.connected.collectAsState()
+    var showHiddenList by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val json = LauncherBackup.exportJson(themePrefs, gesturePrefs, launcherPrefs, pins, layout)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            backupStatus = if (ok) "Backup exported" else "Export failed"
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (raw.isNullOrBlank()) {
+                backupStatus = "Could not read file"
+                return@launch
+            }
+            val result = LauncherBackup.importJson(raw, themePrefs, gesturePrefs, launcherPrefs, pins, layout)
+            backupStatus = result.fold(
+                onSuccess = { count -> "Restored settings and $count home items" },
+                onFailure = { "Invalid backup file" },
+            )
+        }
+    }
 
     LaunchedEffect(Unit) { progress.animateTo(1f, Motion.Drawer) }
 
@@ -80,6 +142,16 @@ fun SettingsSheet(
 
     BackHandler { dismiss() }
 
+    val hiddenApps = remember(apps, launcherPrefs.hiddenKeys) {
+        if (launcherPrefs.hiddenKeys.isEmpty()) emptyList()
+        else apps.filter { it.key in launcherPrefs.hiddenKeys }
+    }
+
+    val currentPackLabel = remember(iconPacks, launcherPrefs.iconPackPackage) {
+        val pkg = launcherPrefs.iconPackPackage ?: return@remember "System"
+        iconPacks.firstOrNull { it.packageName == pkg }?.label ?: "System"
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -90,13 +162,14 @@ fun SettingsSheet(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .heightIn(max = 640.dp)
                 .graphicsLayer { translationY = (1f - progress.value).coerceAtLeast(0f) * size.height }
                 .navigationBarsPadding()
                 .padding(12.dp)
                 .glassCard(
                     ControlGlass.copy(
                         cornerRadius = 24.dp,
-                        tint = Color.Black.copy(alpha = 0.64f),
+                        tint = Color.Black.copy(alpha = 0.68f),
                     ),
                 )
                 .pointerInput(Unit) { detectTapGestures { } }
@@ -124,18 +197,54 @@ fun SettingsSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicText(text = "Glass appearance", style = SectionStyle)
-                ThemeSegmentedControl(
-                    selected = themePrefs.mode,
-                    onSelect = themePrefs::setMode,
+                SegmentedControl(
+                    options = GlassTheme.entries.map { it.label },
+                    selectedIndex = themePrefs.mode.ordinal,
+                    onSelect = { themePrefs.select(GlassTheme.entries[it]) },
                 )
             }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText(text = "Home grid", style = SectionStyle)
+                SegmentedControl(
+                    options = GridPreset.entries.map { it.label },
+                    selectedIndex = launcherPrefs.gridPreset.ordinal,
+                    onSelect = { launcherPrefs.selectGrid(GridPreset.entries[it]) },
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText(text = "Icon shape", style = SectionStyle)
+                SegmentedControl(
+                    options = IconShapeOption.entries.map { it.label },
+                    selectedIndex = launcherPrefs.iconShape.ordinal,
+                    onSelect = { launcherPrefs.selectIconShape(IconShapeOption.entries[it]) },
+                )
+            }
+
+            SettingsRow(
+                title = "Icon pack",
+                subtitle = if (iconPacks.isEmpty()) {
+                    "System (no icon packs installed)"
+                } else {
+                    "$currentPackLabel · Tap to switch"
+                },
+                actionLabel = if (iconPacks.isEmpty()) "System" else "Cycle",
+                onClick = {
+                    if (iconPacks.isEmpty()) return@SettingsRow
+                    val allChoices: List<String?> = listOf(null) + iconPacks.map { it.packageName }
+                    val curIdx = allChoices.indexOf(launcherPrefs.iconPackPackage).coerceAtLeast(0)
+                    val nextPkg = allChoices[(curIdx + 1) % allChoices.size]
+                    launcherPrefs.selectIconPack(nextPkg)
+                },
+            )
 
             Hairline()
 
             SettingsRow(
                 title = "Swipe down on home",
                 subtitle = if (gesturePrefs.swipeDown == SwipeDownAction.Notifications) {
-                    "Opens notification shade"
+                    "Opens Glass Shade & Controls"
                 } else {
                     "Opens Spotlight search"
                 },
@@ -148,7 +257,48 @@ fun SettingsSheet(
             )
 
             SettingsRow(
-                title = "Notification badges",
+                title = "Hidden apps",
+                subtitle = if (hiddenApps.isEmpty()) {
+                    "Long-press any app to hide from drawer"
+                } else {
+                    "${hiddenApps.size} hidden"
+                },
+                actionLabel = if (hiddenApps.isEmpty()) "None" else if (showHiddenList) "Close" else "Manage",
+                onClick = { if (hiddenApps.isNotEmpty()) showHiddenList = !showHiddenList },
+            )
+
+            if (showHiddenList && hiddenApps.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    hiddenApps.forEach { app ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BasicText(
+                                text = app.label,
+                                style = RowTitleStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PillButton("Unhide") { launcherPrefs.unhide(app.key) }
+                        }
+                    }
+                }
+            }
+
+            Hairline()
+
+            SettingsRow(
+                title = "Notification badges & media",
                 subtitle = if (badgesOn) "Enabled" else "Off in system settings",
                 actionLabel = if (badgesOn) "Manage" else "Enable",
                 onClick = { context.openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
@@ -163,10 +313,46 @@ fun SettingsSheet(
 
             Hairline()
 
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText(text = "Backup & restore", style = SectionStyle)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Pressable(
+                        onClick = { exportLauncher.launch("glass-launcher-backup.json") },
+                        pressedScale = 0.96f,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.12f)),
+                    ) {
+                        BasicText("Export JSON", style = SegmentOnStyle, modifier = Modifier.align(Alignment.Center))
+                    }
+                    Pressable(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        pressedScale = 0.96f,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.12f)),
+                    ) {
+                        BasicText("Import JSON", style = SegmentOnStyle, modifier = Modifier.align(Alignment.Center))
+                    }
+                }
+                if (backupStatus != null) {
+                    BasicText(text = backupStatus!!, style = SubtitleStyle)
+                }
+            }
+
+            Hairline()
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(text = "Glass Launcher", style = RowTitleStyle)
                 BasicText(
-                    text = "Version 1.0 · Long-press dock icons to reorder or unpin",
+                    text = "Version 1.1.0 · Drag apps onto each other to create folders",
                     style = SubtitleStyle,
                 )
             }
@@ -175,13 +361,14 @@ fun SettingsSheet(
 }
 
 @Composable
-private fun ThemeSegmentedControl(
-    selected: GlassTheme,
-    onSelect: (GlassTheme) -> Unit,
+private fun SegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
 ) {
-    val index = selected.ordinal
-    val pos = remember { Animatable(index.toFloat()) }
-    LaunchedEffect(index) { pos.animateTo(index.toFloat(), Motion.Drawer) }
+    val safeIndex = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+    val pos = remember { Animatable(safeIndex.toFloat()) }
+    LaunchedEffect(safeIndex) { pos.animateTo(safeIndex.toFloat(), Motion.Drawer) }
 
     Box(
         modifier = Modifier
@@ -193,24 +380,24 @@ private fun ThemeSegmentedControl(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .fillMaxWidth(1f / GlassTheme.entries.size)
+                .fillMaxWidth(1f / options.size.coerceAtLeast(1))
                 .graphicsLayer { translationX = pos.value * size.width }
                 .padding(4.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.White.copy(alpha = 0.2f)),
         )
         Row(modifier = Modifier.fillMaxSize()) {
-            GlassTheme.entries.forEach { option ->
-                val isSelected = option == selected
+            options.forEachIndexed { idx, label ->
+                val isSelected = idx == safeIndex
                 Pressable(
-                    onClick = { onSelect(option) },
+                    onClick = { onSelect(idx) },
                     pressedScale = 0.96f,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
                 ) {
                     BasicText(
-                        text = option.label,
+                        text = label,
                         style = if (isSelected) SegmentOnStyle else SegmentOffStyle,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -239,22 +426,27 @@ private fun SettingsRow(
             BasicText(text = title, style = RowTitleStyle)
             BasicText(text = subtitle, style = SubtitleStyle)
         }
-        Pressable(
-            onClick = onClick,
-            pressedScale = 0.96f,
+        PillButton(actionLabel, onClick)
+    }
+}
+
+@Composable
+private fun PillButton(label: String, onClick: () -> Unit) {
+    Pressable(
+        onClick = onClick,
+        pressedScale = 0.96f,
+        modifier = Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.12f)),
+    ) {
+        Box(
             modifier = Modifier
-                .height(32.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.12f)),
+                .fillMaxHeight()
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(text = actionLabel, style = SegmentOnStyle)
-            }
+            BasicText(text = label, style = SegmentOnStyle)
         }
     }
 }

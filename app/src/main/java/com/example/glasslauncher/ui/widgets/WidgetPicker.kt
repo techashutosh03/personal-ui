@@ -156,10 +156,13 @@ private fun loadOptions(context: Context, manager: AppWidgetManager): List<Widge
         .mapNotNull { info ->
             runCatching {
                 val drawable = info.loadPreviewImage(context, 0) ?: info.loadIcon(context, 0)
+                val appLabel = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
+                }.getOrDefault(info.provider.packageName)
                 WidgetOption(
                     info = info,
                     label = info.loadLabel(pm),
-                    app = info.providerInfo.applicationInfo.loadLabel(pm).toString(),
+                    app = appLabel,
                     preview = drawable?.toPreview(maxW, maxH),
                 )
             }.getOrNull()

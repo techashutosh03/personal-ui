@@ -27,4 +27,7 @@ object Motion {
 
     /** Context menu pop-in. */
     val Menu = spring<Float>(dampingRatio = 0.75f, stiffness = 600f)
+
+    /** Glass notification shade / quick settings pull-down. */
+    val Shade = spring<Float>(dampingRatio = 0.86f, stiffness = 400f)
 }

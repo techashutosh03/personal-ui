@@ -112,6 +112,8 @@ class DrawerState(private val scope: CoroutineScope) {
 fun AppDrawer(
     state: DrawerState,
     apps: List<AppModel>,
+    frequentApps: List<AppModel>,
+    hiddenKeys: Set<String>,
     glass: GlassStyle,
     blurEnabled: Boolean,
     onLaunch: (AppModel) -> Unit,
@@ -121,8 +123,11 @@ fun AppDrawer(
     BackHandler(enabled = isOpening) { state.close() }
 
     val scope = rememberCoroutineScope()
-    val index = remember(apps) { buildDrawerIndex(apps) }
-    val groups = remember(apps) { buildLibraryGroups(apps) }
+    val visibleApps = remember(apps, hiddenKeys) {
+        if (hiddenKeys.isEmpty()) apps else apps.filterNot { it.key in hiddenKeys }
+    }
+    val index = remember(visibleApps) { buildDrawerIndex(visibleApps) }
+    val groups = remember(visibleApps) { buildLibraryGroups(visibleApps) }
     val allState = rememberLazyGridState()
     val libraryState = rememberLazyGridState()
 
@@ -208,7 +213,7 @@ fun AppDrawer(
                     },
             ) {
                 if (tab == 0) {
-                    AllApps(state, index, allState, onLaunch)
+                    AllApps(state, index, frequentApps, allState, onLaunch)
                 } else {
                     Library(
                         nestedScroll = state.nestedScroll,
@@ -239,10 +244,12 @@ fun AppDrawer(
 private fun AllApps(
     state: DrawerState,
     index: DrawerIndex,
+    frequentApps: List<AppModel>,
     gridState: LazyGridState,
     onLaunch: (AppModel) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val frequentOffset = if (frequentApps.isNotEmpty()) 1 + frequentApps.size else 0
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = gridState,
@@ -254,6 +261,26 @@ private fun AllApps(
             contentPadding = WindowInsets.navigationBars.asPaddingValues(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            if (frequentApps.isNotEmpty()) {
+                item(
+                    key = "hdr:frequent",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "FrequentHeader",
+                ) {
+                    BasicText(
+                        text = "Frequent",
+                        style = SectionStyle,
+                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                    )
+                }
+                items(
+                    items = frequentApps,
+                    key = { "freq:${it.key}" },
+                    contentType = { "FrequentItem" },
+                ) { app ->
+                    AppTile(app, onLaunch)
+                }
+            }
             items(
                 items = index.rows,
                 key = { it.key },
@@ -276,7 +303,9 @@ private fun AllApps(
         AlphabetRail(
             letters = index.letters,
             onLetter = { letter ->
-                index.firstIndex[letter]?.let { i -> scope.launch { gridState.scrollToItem(i) } }
+                index.firstIndex[letter]?.let { i ->
+                    scope.launch { gridState.scrollToItem(i + frequentOffset) }
+                }
             },
             modifier = Modifier.align(Alignment.CenterEnd),
         )

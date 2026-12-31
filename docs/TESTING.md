@@ -46,8 +46,8 @@
 - Frame stats: `adb shell dumpsys gfxinfo com.example.glasslauncher framestats` during drawer swipe, Spotlight pull-down, page flip, and dock reorder.
 
 ## 3. Environment status
-- `adb` is installed (`/opt/homebrew/bin/adb`).
-- JDK, Gradle, Android SDK (`~/Library/Android/sdk`), and Android Studio are not currently installed on this machine, so compilation and automated tests cannot run here yet.
+- Installed locally: `openjdk@17` (`/opt/homebrew/opt/openjdk@17`), `gradle` (`9.9.4`), `android-commandlinetools` (`/opt/homebrew/share/android-commandlinetools`), `platform-tools` (`adb`), `platforms;android-35`, `build-tools;35.0.0`, and auto-installed `build-tools;34.0.0`.
+- First release build (`gradle :app:assembleRelease`) succeeded with R8 minification, resource shrinking, and `lintVitalRelease` (output: `app/build/outputs/apk/release/app-release.apk`, `2.2 MB`).
 
 ## 4. Critical flows
 1. Set Glass Launcher as default HOME app -> Home displays wallpaper and floating dock.

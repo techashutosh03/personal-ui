@@ -1,0 +1,149 @@
+package com.example.glasslauncher.data.prefs
+
+import android.content.Context
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+enum class GridPreset(val cols: Int, val rows: Int, val label: String) {
+    Compact4x5(4, 5, "4×5"),
+    Tall4x6(4, 6, "4×6"),
+    Wide5x5(5, 5, "5×5"),
+    Dense5x6(5, 6, "5×6"),
+}
+
+enum class IconShapeOption(val label: String) {
+    System("System"),
+    Squircle("Squircle"),
+    Circle("Circle"),
+    Rounded("Rounded");
+
+    fun toShape(): Shape? = when (this) {
+        System -> null
+        Squircle -> RoundedCornerShape(percent = 28)
+        Circle -> CircleShape
+        Rounded -> RoundedCornerShape(percent = 18)
+    }
+}
+
+val LocalIconShape = staticCompositionLocalOf<IconShapeOption> { IconShapeOption.System }
+
+private val Context.launcherPrefsStore by preferencesDataStore("launcher_prefs")
+private val KEY_GRID = stringPreferencesKey("grid_preset")
+private val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
+private val KEY_ICON_PACK = stringPreferencesKey("icon_pack")
+private val KEY_HIDDEN = stringPreferencesKey("hidden_apps")
+
+/**
+ * Central non-root customization store: home grid dimensions, icon shape,
+ * third-party icon pack selection, and hidden apps.
+ */
+@Stable
+class LauncherPrefs(
+    context: Context,
+    private val scope: CoroutineScope,
+) {
+    private val store = context.applicationContext.launcherPrefsStore
+
+    var gridPreset by mutableStateOf(GridPreset.Compact4x5)
+        private set
+
+    var iconShape by mutableStateOf(IconShapeOption.System)
+        private set
+
+    var iconPackPackage by mutableStateOf<String?>(null)
+        private set
+
+    var hiddenKeys by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    init {
+        scope.launch {
+            val prefs = try {
+                store.data.first()
+            } catch (_: IOException) {
+                null
+            }
+            if (prefs != null) {
+                gridPreset = prefs[KEY_GRID]?.let { runCatching { GridPreset.valueOf(it) }.getOrNull() }
+                    ?: GridPreset.Compact4x5
+                iconShape = prefs[KEY_ICON_SHAPE]?.let { runCatching { IconShapeOption.valueOf(it) }.getOrNull() }
+                    ?: IconShapeOption.System
+                iconPackPackage = prefs[KEY_ICON_PACK]?.takeIf { it.isNotBlank() }
+                hiddenKeys = prefs[KEY_HIDDEN]
+                    ?.split('\n')
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+                    ?: emptySet()
+            }
+        }
+    }
+
+    fun selectGrid(preset: GridPreset) {
+        if (gridPreset == preset) return
+        gridPreset = preset
+        scope.launch { store.edit { it[KEY_GRID] = preset.name } }
+    }
+
+    fun selectIconShape(shape: IconShapeOption) {
+        if (iconShape == shape) return
+        iconShape = shape
+        scope.launch { store.edit { it[KEY_ICON_SHAPE] = shape.name } }
+    }
+
+    fun selectIconPack(packageName: String?) {
+        val clean = packageName?.takeIf { it.isNotBlank() }
+        if (iconPackPackage == clean) return
+        iconPackPackage = clean
+        scope.launch { store.edit { it[KEY_ICON_PACK] = clean.orEmpty() } }
+    }
+
+    fun isHidden(appKey: String): Boolean = appKey in hiddenKeys
+
+    fun hide(appKey: String) {
+        if (appKey in hiddenKeys) return
+        val next = hiddenKeys + appKey
+        hiddenKeys = next
+        scope.launch { store.edit { it[KEY_HIDDEN] = next.joinToString("\n") } }
+    }
+
+    fun unhide(appKey: String) {
+        if (appKey !in hiddenKeys) return
+        val next = hiddenKeys - appKey
+        hiddenKeys = next
+        scope.launch { store.edit { it[KEY_HIDDEN] = next.joinToString("\n") } }
+    }
+
+    fun restoreAll(
+        grid: GridPreset,
+        shape: IconShapeOption,
+        pack: String?,
+        hidden: Set<String>,
+    ) {
+        gridPreset = grid
+        iconShape = shape
+        iconPackPackage = pack?.takeIf { it.isNotBlank() }
+        hiddenKeys = hidden
+        scope.launch {
+            store.edit {
+                it[KEY_GRID] = grid.name
+                it[KEY_ICON_SHAPE] = shape.name
+                it[KEY_ICON_PACK] = pack.orEmpty()
+                it[KEY_HIDDEN] = hidden.joinToString("\n")
+            }
+        }
+    }
+}

@@ -46,7 +46,7 @@ class ThemePrefs(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    fun setMode(next: GlassTheme) {
+    fun select(next: GlassTheme) {
         if (next == mode) return
         mode = next
         scope.launch { store.edit { it[KEY_GLASS_THEME] = next.name } }

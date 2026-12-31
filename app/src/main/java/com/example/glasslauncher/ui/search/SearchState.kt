@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.example.glasslauncher.data.AppModel
+import com.example.glasslauncher.data.prefs.LauncherPrefs
+import com.example.glasslauncher.data.prefs.UsagePrefs
 import com.example.glasslauncher.ui.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -28,6 +30,8 @@ class SearchState(
     private val scope: CoroutineScope,
     private val contacts: ContactsSource,
     private val apps: StateFlow<List<AppModel>>,
+    private val usagePrefs: UsagePrefs,
+    private val launcherPrefs: LauncherPrefs,
 ) {
     val progress = Animatable(0f)
     var travelPx: Float = 600f
@@ -92,11 +96,26 @@ class SearchState(
 
     /** Call from a LaunchedEffect; runs until cancelled. */
     suspend fun run() {
-        combine(snapshotFlow { query.trim() to permissionTick }, apps) { qt, list ->
-            Triple(qt.first, qt.second, list)
-        }.collectLatest { (q, _, appList) ->
+        combine(
+            snapshotFlow {
+                val hidden = launcherPrefs.hiddenKeys
+                val ver = usagePrefs.version
+                Triple(query.trim(), permissionTick + ver, hidden)
+            },
+            apps,
+        ) { (q, _, hidden), list ->
+            Triple(q, hidden, list)
+        }.collectLatest { (q, hidden, appList) ->
             if (q.isEmpty()) {
-                results = emptyList()
+                val frequent = usagePrefs.topApps(appList, hiddenKeys = hidden, limit = 5)
+                results = if (frequent.isEmpty()) {
+                    emptyList()
+                } else {
+                    buildList {
+                        add(SearchItem.Header("Frequent"))
+                        frequent.forEach { add(SearchItem.App(it)) }
+                    }
+                }
                 return@collectLatest
             }
             // Instant tier: calculator + apps. Cheap enough for the main thread.

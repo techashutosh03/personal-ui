@@ -18,12 +18,19 @@ class GesturePrefs(context: Context) {
     var swipeDown by mutableStateOf(load())
         private set
 
-    fun toggleSwipeDown() {
-        swipeDown = when (swipeDown) {
-            SwipeDownAction.Spotlight -> SwipeDownAction.Notifications
-            SwipeDownAction.Notifications -> SwipeDownAction.Spotlight
-        }
+    fun selectSwipeDown(action: SwipeDownAction) {
+        if (swipeDown == action) return
+        swipeDown = action
         prefs.edit().putString(KEY_SWIPE_DOWN, swipeDown.name).apply()
+    }
+
+    fun toggleSwipeDown() {
+        selectSwipeDown(
+            when (swipeDown) {
+                SwipeDownAction.Spotlight -> SwipeDownAction.Notifications
+                SwipeDownAction.Notifications -> SwipeDownAction.Spotlight
+            },
+        )
     }
 
     private fun load(): SwipeDownAction =

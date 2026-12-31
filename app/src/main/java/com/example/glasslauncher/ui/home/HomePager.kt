@@ -75,6 +75,7 @@ class HomeDrag {
     var pointer by mutableStateOf(Offset.Zero)      // finger, pager-local px
     var grab: Offset = Offset.Zero                   // finger minus item top-left
     var target by mutableStateOf<Cell?>(null)
+    var mergeTarget by mutableStateOf<HomeItem?>(null) // HomeApp or HomeFolder to combine into
     var overRemove by mutableStateOf(false)
     var edge by mutableIntStateOf(0)                 // -1 / 0 / +1 edge hover
     var settling by mutableStateOf(false)
@@ -84,7 +85,7 @@ class HomeDrag {
     val settleP = Animatable(0f)
 
     fun clear() {
-        item = null; target = null; overRemove = false; edge = 0
+        item = null; target = null; mergeTarget = null; overRemove = false; edge = 0
         settling = false; removing = false
     }
 }
@@ -110,6 +111,7 @@ fun HomePager(
     onRemoveWidget: (Int) -> Unit,
     onResizeWidget: (String, Int, Int) -> Unit,
     onLaunch: (AppModel) -> Unit,
+    onOpenFolder: (HomeFolder) -> Unit,
     onEnterEdit: () -> Unit,
     onExitEdit: () -> Unit,
     onEmptyDoubleTap: () -> Unit,
@@ -125,6 +127,7 @@ fun HomePager(
     val editingNow by rememberUpdatedState(editing)
     val appsNow by rememberUpdatedState(apps)
     val launchNow by rememberUpdatedState(onLaunch)
+    val openFolderNow by rememberUpdatedState(onOpenFolder)
     val enterEditNow by rememberUpdatedState(onEnterEdit)
     val exitEditNow by rememberUpdatedState(onExitEdit)
     val doubleTapNow by rememberUpdatedState(onEmptyDoubleTap)
@@ -142,16 +145,28 @@ fun HomePager(
 
     fun updateTarget() {
         val item = drag.item ?: return
-        if (drag.overRemove) { drag.target = null; return }
+        if (drag.overRemove) { drag.target = null; drag.mergeTarget = null; return }
         if (pagerState.isScrollInProgress) return
         val tl = drag.pointer - drag.grab
-        drag.target = layout.nearest(item, pagerState.currentPage, tl.x / geo.cellW, tl.y / geo.cellH)
+        // Check if dragging an app directly over another app or folder to combine into a folder.
+        val center = Offset(tl.x + geo.cellW * 0.5f, tl.y + geo.cellH * 0.5f)
+        val hovered = if (item is HomeApp) {
+            hit(center)?.takeIf { it.id != item.id && (it is HomeApp || it is HomeFolder) }
+        } else null
+        if (hovered != null) {
+            drag.mergeTarget = hovered
+            drag.target = null
+        } else {
+            drag.mergeTarget = null
+            drag.target = layout.nearest(item, pagerState.currentPage, tl.x / geo.cellW, tl.y / geo.cellH)
+        }
     }
 
     fun beginDrag(item: HomeItem, at: Offset) {
         drag.grab = at - Offset(item.col * geo.cellW, item.row * geo.cellH)
         drag.pointer = at
         drag.overRemove = false
+        drag.mergeTarget = null
         drag.target = Cell(item.page, item.col, item.row)
         drag.item = item
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -171,12 +186,14 @@ fun HomePager(
     fun finishDrag() {
         val item = drag.item ?: return
         val tgt = drag.target
+        val merge = drag.mergeTarget
         val remove = drag.overRemove
         drag.edge = 0
         drag.from = drag.pointer - drag.grab
         scope.launch {
             when {
                 remove -> { drag.to = drag.from; drag.removing = true }
+                merge != null -> drag.to = Offset(merge.col * geo.cellW, merge.row * geo.cellH)
                 tgt != null -> drag.to = Offset(tgt.col * geo.cellW, tgt.row * geo.cellH)
                 else -> { // page full: glide back home
                     if (pagerState.currentPage != item.page) pagerState.animateScrollToPage(item.page)
@@ -186,11 +203,14 @@ fun HomePager(
             drag.settleP.snapTo(0f)
             drag.settling = true
             drag.settleP.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 500f)) // = Reorder spring
-            if (remove) {
-                layout.remove(item.id)
-                if (item is HomeWidget) removeWidgetNow(item.widgetId)
-            } else if (tgt != null) {
-                layout.move(item.id, tgt)
+            when {
+                remove -> {
+                    layout.remove(item.id)
+                    if (item is HomeWidget) removeWidgetNow(item.widgetId)
+                }
+                item is HomeApp && merge is HomeApp -> layout.mergeIntoFolder(item, merge)
+                item is HomeApp && merge is HomeFolder -> layout.addAppToFolder(item, merge)
+                tgt != null -> layout.move(item.id, tgt)
             }
             drag.clear()
         }
@@ -246,6 +266,8 @@ fun HomePager(
                                 } else lastEmptyTap = upTime
                             } else if (item is HomeApp && !editingNow) {
                                 appsNow[item.appKey]?.let(launchNow)
+                            } else if (item is HomeFolder && !editingNow) {
+                                openFolderNow(item)
                             }
                             return@awaitEachGesture
                         }
@@ -290,8 +312,8 @@ fun HomePager(
     ) {
         geo.w = constraints.maxWidth.toFloat()
         geo.h = constraints.maxHeight.toFloat()
-        geo.cellW = geo.w / HOME_COLS
-        geo.cellH = geo.h / HOME_ROWS
+        geo.cellW = geo.w / layout.cols
+        geo.cellH = geo.h / layout.rows
         val cellW = geo.cellW
         val cellH = geo.cellH
 
@@ -309,6 +331,8 @@ fun HomePager(
             val pageItems = remember(layout.items, page) { layout.items.filter { it.page == page } }
             HomePage(
                 page = page,
+                cols = layout.cols,
+                rows = layout.rows,
                 items = pageItems,
                 apps = apps,
                 cellW = cellW,
@@ -331,6 +355,8 @@ fun HomePager(
 @Composable
 private fun HomePage(
     page: Int,
+    cols: Int,
+    rows: Int,
     items: List<HomeItem>,
     apps: Map<String, AppModel>,
     cellW: Float,
@@ -346,9 +372,17 @@ private fun HomePage(
 ) {
     Box(
         Modifier.fillMaxSize().drawBehind {
+            val m = drag.mergeTarget
             val t = drag.target
             val dragged = drag.item
-            if (t != null && dragged != null && t.page == page && !drag.overRemove) {
+            if (m != null && dragged != null && m.page == page && !drag.overRemove) {
+                val inset = 4.dp.toPx()
+                val tl = Offset(m.col * cellW + inset, m.row * cellH + inset)
+                val sz = Size(cellW - 2 * inset, cellH - 2 * inset)
+                val r = CornerRadius(22.dp.toPx())
+                drawRoundRect(Color.White.copy(alpha = 0.22f), tl, sz, r)
+                drawRoundRect(Color.White.copy(alpha = 0.55f), tl, sz, r, style = Stroke(1.5.dp.toPx()))
+            } else if (t != null && dragged != null && t.page == page && !drag.overRemove) {
                 val inset = 6.dp.toPx()
                 val tl = Offset(t.col * cellW + inset, t.row * cellH + inset)
                 val sz = Size(dragged.spanX * cellW - 2 * inset, dragged.spanY * cellH - 2 * inset)
@@ -361,8 +395,11 @@ private fun HomePage(
         for (item in items) key(item.id) {
             when (item) {
                 is HomeApp -> apps[item.appKey]?.let { HomeAppCell(it, item, cellW, cellH, editing, drag, pressed) }
+                is HomeFolder -> HomeFolderCell(item, apps, cellW, cellH, editing, drag, pressed, glass)
                 is HomeWidget -> HomeWidgetCell(
                     item = item,
+                    cols = cols,
+                    rows = rows,
                     cellW = cellW,
                     cellH = cellH,
                     editing = editing,
@@ -427,13 +464,20 @@ private fun HomeAppCell(
 
 @Composable
 private fun AppCellContent(app: AppModel) {
+    val iconShape = LocalIconShape.current.toShape()
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(56.dp))
+            Image(
+                bitmap = app.icon,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(56.dp)
+                    .let { m -> if (iconShape != null) m.clip(iconShape) else m },
+            )
             BadgeBubble(app, Modifier.align(Alignment.TopEnd))
         }
         BasicText(
@@ -449,10 +493,113 @@ private fun AppCellContent(app: AppModel) {
     }
 }
 
+@Composable
+private fun HomeFolderCell(
+    item: HomeFolder,
+    apps: Map<String, AppModel>,
+    cellW: Float,
+    cellH: Float,
+    editing: Boolean,
+    drag: HomeDrag,
+    pressed: State<String?>,
+    glass: GlassStyle,
+) {
+    val density = LocalDensity.current
+    val press = remember { Animatable(1f) }
+    LaunchedEffect(item.id) {
+        snapshotFlow { pressed.value == item.id }.collect { down ->
+            press.animateTo(if (down) 0.9f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f))
+        }
+    }
+    val shouldJiggle = editing && drag.item?.id != item.id
+    val jiggle = if (shouldJiggle) {
+        val seed = abs(item.id.hashCode())
+        val dir = if (seed % 2 == 0) 1f else -1f
+        val duration = 128 + (seed % 32)
+        val transition = rememberInfiniteTransition(label = "folderJiggle")
+        transition.animateFloat(
+            initialValue = -1.6f * dir,
+            targetValue = 1.6f * dir,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = duration, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "folderJiggleAngle",
+        )
+    } else null
+
+    Box(
+        Modifier
+            .offset { IntOffset((item.col * cellW).roundToInt(), (item.row * cellH).roundToInt()) }
+            .size(with(density) { cellW.toDp() }, with(density) { cellH.toDp() })
+            .graphicsLayer {
+                alpha = if (drag.item?.id == item.id) 0f else 1f
+                scaleX = press.value
+                scaleY = press.value
+                rotationZ = jiggle?.value ?: 0f
+            },
+    ) {
+        FolderCellContent(item, apps, glass)
+    }
+}
+
+@Composable
+private fun FolderCellContent(item: HomeFolder, apps: Map<String, AppModel>, glass: GlassStyle) {
+    val preview = remember(item.appKeys, apps) { item.appKeys.mapNotNull { apps[it] }.take(4) }
+    val iconShape = LocalIconShape.current.toShape()
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .size(56.dp)
+                .glassCard(glass.copy(cornerRadius = 16.dp))
+                .padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (r in 0 until 2) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (c in 0 until 2) {
+                        val app = preview.getOrNull(r * 2 + c)
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            if (app != null) {
+                                Image(
+                                    bitmap = app.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .let { m -> if (iconShape != null) m.clip(iconShape) else m.clip(RoundedCornerShape(4.dp)) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        BasicText(
+            text = item.title,
+            style = TextStyle(
+                color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center,
+                shadow = Shadow(Color.Black.copy(alpha = 0.4f), Offset(0f, 1f), 6f),
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
+        )
+    }
+}
+
 @Suppress("DEPRECATION")
 @Composable
 private fun HomeWidgetCell(
     item: HomeWidget,
+    cols: Int,
+    rows: Int,
     cellW: Float,
     cellH: Float,
     editing: Boolean,
@@ -470,9 +617,9 @@ private fun HomeWidgetCell(
 
     val canResizeH = info != null && (info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
     val canResizeV = info != null && (info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL) != 0
-    val bounds = remember(info, density.density) {
-        if (info == null) WidgetResizeBounds(1, HOME_COLS, 1, HOME_ROWS)
-        else widgetResizeBounds(info, density.density)
+    val bounds = remember(info, density.density, cols, rows) {
+        if (info == null) WidgetResizeBounds(1, cols, 1, rows)
+        else widgetResizeBounds(info, density.density, cols, rows)
     }
 
     var resizing by remember(item.id) { mutableStateOf(false) }
@@ -542,9 +689,9 @@ private fun HomeWidgetCell(
                                     change.consume()
                                     dragDeltaX += amount.x
                                     dragDeltaY += amount.y
-                                    val upperX = minOf(bounds.maxX, HOME_COLS - item.col).coerceAtLeast(1)
+                                    val upperX = minOf(bounds.maxX, cols - item.col).coerceAtLeast(1)
                                     val lowerX = bounds.minX.coerceAtMost(upperX)
-                                    val upperY = minOf(bounds.maxY, HOME_ROWS - item.row).coerceAtLeast(1)
+                                    val upperY = minOf(bounds.maxY, rows - item.row).coerceAtLeast(1)
                                     val lowerY = bounds.minY.coerceAtMost(upperY)
                                     val wantX = if (canResizeH) {
                                         ((item.spanX * cellW + dragDeltaX) / cellW).roundToInt()
@@ -624,18 +771,18 @@ private fun HomeWidgetCell(
 
 private data class WidgetResizeBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
 
-private fun widgetResizeBounds(info: AppWidgetProviderInfo, density: Float): WidgetResizeBounds {
+private fun widgetResizeBounds(info: AppWidgetProviderInfo, density: Float, cols: Int, rows: Int): WidgetResizeBounds {
     fun cells(px: Int, max: Int) = ceil((px / density + 30f) / 70f).toInt().coerceIn(1, max)
     val minW = if (info.minResizeWidth > 0) info.minResizeWidth else info.minWidth
     val minH = if (info.minResizeHeight > 0) info.minResizeHeight else info.minHeight
-    val minX = cells(minW, HOME_COLS)
-    val minY = cells(minH, HOME_ROWS)
+    val minX = cells(minW, cols)
+    val minY = cells(minH, rows)
     val maxX = if (Build.VERSION.SDK_INT >= 31 && info.maxResizeWidth > 0) {
-        cells(info.maxResizeWidth, HOME_COLS).coerceAtLeast(minX)
-    } else HOME_COLS
+        cells(info.maxResizeWidth, cols).coerceAtLeast(minX)
+    } else cols
     val maxY = if (Build.VERSION.SDK_INT >= 31 && info.maxResizeHeight > 0) {
-        cells(info.maxResizeHeight, HOME_ROWS).coerceAtLeast(minY)
-    } else HOME_ROWS
+        cells(info.maxResizeHeight, rows).coerceAtLeast(minY)
+    } else rows
     return WidgetResizeBounds(minX, maxX, minY, maxY)
 }
 
@@ -663,6 +810,7 @@ private fun DragOverlay(drag: HomeDrag, apps: Map<String, AppModel>, cellW: Floa
     ) {
         when (item) {
             is HomeApp -> apps[item.appKey]?.let { AppCellContent(it) }
+            is HomeFolder -> FolderCellContent(item, apps, glass)
             is HomeWidget -> Box(Modifier.fillMaxSize().padding(6.dp).glassCard(glass, RoundedCornerShape(20.dp)))
         }
     }

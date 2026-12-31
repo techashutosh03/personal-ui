@@ -20,8 +20,10 @@ import kotlin.math.roundToInt
 class AppRepository(private val context: Context) {
 
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    private val iconPacks = IconPackLoader(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var reloadJob: Job? = null
+    @Volatile private var activeIconPack: String? = null
 
     private val _apps = MutableStateFlow<List<AppModel>>(emptyList())
     val apps: StateFlow<List<AppModel>> = _apps
@@ -53,17 +55,29 @@ class AppRepository(private val context: Context) {
         reloadJob = scope.launch { delay(delayMs); reload() }
     }
 
+    fun setIconPack(packageName: String?) {
+        val clean = packageName?.takeIf { it.isNotBlank() }
+        if (activeIconPack == clean) return
+        activeIconPack = clean
+        scheduleReload(delayMs = 0)
+    }
+
+    fun installedIconPacks(): List<IconPackInfo> = iconPacks.listInstalledPacks()
+
     private suspend fun reload() = withContext(Dispatchers.Default) {
         val iconPx = (56 * context.resources.displayMetrics.density).roundToInt()
+        iconPacks.prepare(activeIconPack)
         _apps.value = launcherApps.profiles
             .flatMap { user ->
                 launcherApps.getActivityList(null, user).map { info ->
                     val ai = info.applicationInfo
+                    val themed = iconPacks.loadIcon(info.componentName, iconPx)?.asImageBitmap()
+                    val icon = themed ?: info.getBadgedIcon(0).toBitmap(iconPx, iconPx).asImageBitmap()
                     AppModel(
                         label = info.label.toString(),
                         component = info.componentName,
                         user = user,
-                        icon = info.getBadgedIcon(0).toBitmap(iconPx, iconPx).asImageBitmap(),
+                        icon = icon,
                         category = AppCategory.classify(info.componentName.packageName, ai.category, ai.flags),
                     )
                 }

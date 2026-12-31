@@ -73,6 +73,7 @@ fun HomeScreen(
     val pagerState = rememberPagerState { layout.pageCount + if (widgets.editing) 1 else 0 }
     val drag = remember { HomeDrag() }
     var appPicker by remember { mutableStateOf(false) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
 
     val widgetIds = widgets.widgetIds
 
@@ -81,21 +82,34 @@ fun HomeScreen(
             layout.seedIfNeeded(apps.map { it.key })
         }
     }
-    LaunchedEffect(layout.loaded, appsByKey, widgetIds) {
-        layout.sync(appsByKey.keys, widgetIds, pagerState.currentPage) { widgetSpan(context, it) }
+    LaunchedEffect(layout.loaded, appsByKey, widgetIds, layout.cols, layout.rows) {
+        layout.sync(appsByKey.keys, widgetIds, pagerState.currentPage) {
+            widgetSpan(context, it, layout.cols, layout.rows)
+        }
     }
     LaunchedEffect(editing, layout.loaded) {
         if (!editing) { appPicker = false; layout.compact() }
     }
     LaunchedEffect(layout.pageResetTick) {
-        if (layout.pageResetTick > 0 && pagerState.currentPage != 0) {
-            pagerState.animateScrollToPage(0, animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f))
+        if (layout.pageResetTick > 0) {
+            openFolderId = null
+            if (pagerState.currentPage != 0) {
+                pagerState.animateScrollToPage(0, animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f))
+            }
         }
     }
     BackHandler(enabled = editing) { widgets.editing = false }
 
     val onHome = remember(layout.items) {
-        layout.items.filterIsInstance<HomeApp>().map { it.appKey }.toSet()
+        buildSet {
+            for (item in layout.items) {
+                when (item) {
+                    is HomeApp -> add(item.appKey)
+                    is HomeFolder -> addAll(item.appKeys)
+                    is HomeWidget -> Unit
+                }
+            }
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -121,6 +135,7 @@ fun HomeScreen(
                 onRemoveWidget = { id -> widgets.remove(id) },
                 onResizeWidget = { id, sx, sy -> layout.resizeWidget(id, sx, sy) },
                 onLaunch = onLaunch,
+                onOpenFolder = { folder -> openFolderId = folder.folderId },
                 onEnterEdit = { widgets.editing = true },
                 onExitEdit = { widgets.editing = false },
                 onEmptyDoubleTap = { GestureActions.lockScreen() },
@@ -142,6 +157,23 @@ fun HomeScreen(
             onPick = { layout.addApp(it.key, pagerState.currentPage) },
             onDismiss = { appPicker = false },
         )
+
+        val activeFolder = openFolderId?.let { id ->
+            layout.items.firstOrNull { it is HomeFolder && it.folderId == id } as? HomeFolder
+        }
+        if (activeFolder != null) {
+            val folderApps = remember(activeFolder.appKeys, appsByKey) {
+                activeFolder.appKeys.mapNotNull { appsByKey[it] }
+            }
+            HomeFolderOverlay(
+                folder = activeFolder,
+                apps = folderApps,
+                onLaunch = onLaunch,
+                onRename = { layout.renameFolder(activeFolder.folderId, it) },
+                onRemoveApp = { layout.removeAppFromFolder(activeFolder.folderId, it) },
+                onDismiss = { openFolderId = null },
+            )
+        }
     }
 }
 
