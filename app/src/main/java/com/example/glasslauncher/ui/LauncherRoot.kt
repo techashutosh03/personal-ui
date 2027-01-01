@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,6 +51,7 @@ import com.example.glasslauncher.data.prefs.UsagePrefs
 import com.example.glasslauncher.services.BadgeStore
 import com.example.glasslauncher.services.GestureActions
 import com.example.glasslauncher.ui.common.BezelPressFeedback
+import com.example.glasslauncher.ui.common.VolumeHudOverlay
 import com.example.glasslauncher.ui.drawer.AppDrawer
 import com.example.glasslauncher.ui.drawer.DrawerState
 import com.example.glasslauncher.ui.glass.GlassStyle
@@ -70,7 +72,9 @@ import com.example.glasslauncher.ui.settings.SettingsSheet
 import com.example.glasslauncher.ui.shade.FocusTimerState
 import com.example.glasslauncher.ui.shade.GlassShade
 import com.example.glasslauncher.ui.shade.MediaControllerState
+import com.example.glasslauncher.ui.shade.PowerMenuOverlay
 import com.example.glasslauncher.ui.shade.ShadeState
+import com.example.glasslauncher.ui.standby.AodOverlay
 import com.example.glasslauncher.ui.standby.StandByOverlay
 import com.example.glasslauncher.ui.widgets.WidgetController
 import com.example.glasslauncher.ui.widgets.WidgetPicker
@@ -158,6 +162,8 @@ fun LauncherRoot(
     val media = remember(context) { MediaControllerState(context) }
     val timer = remember { FocusTimerState() }
     var radialOpen by remember { mutableStateOf(false) }
+    var aodOpen by remember { mutableStateOf(false) }
+    var powerMenuOpen by remember { mutableStateOf(false) }
 
     // Auto-StandBy when charging sideways (landscape)
     val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -174,7 +180,7 @@ fun LauncherRoot(
         onDispose { media.stop() }
     }
 
-    val blurEnabled = rememberBlurEnabled()
+    val blurEnabled = rememberBlurEnabled() && launcherPrefs.adaptiveBlur
     WindowBackdropBlur(
         enabled = blurEnabled,
         progress = { maxOf(drawer.progress.value, search.progress.value, shade.progress.value) },
@@ -213,6 +219,14 @@ fun LauncherRoot(
                     shade.travelPx = h * 0.55f
                 },
         ) {
+            // Add a subtle obsidian luxury vignette so gold hairlines pop cleanly over any wallpaper
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(color = com.example.glasslauncher.ui.glass.LuxuryTheme.ObsidianDeep.copy(alpha = 0.38f))
+                    },
+            )
             // Home layer: yields to consumed child drags (HomePager drag/HorizontalPager)
             // and ignores horizontal-dominant swipes so page flips never open Drawer/Search.
             Box(
@@ -389,6 +403,14 @@ fun LauncherRoot(
                         onCloseSettings()
                         onOpenStandBy()
                     },
+                    onOpenAod = {
+                        onCloseSettings()
+                        aodOpen = true
+                    },
+                    onOpenPowerMenu = {
+                        onCloseSettings()
+                        powerMenuOpen = true
+                    },
                     onDismiss = onCloseSettings,
                 )
             }
@@ -412,8 +434,22 @@ fun LauncherRoot(
                 onAppInfo = onAppInfo,
             )
 
-            // Hardware volume button bezel curve feedback
+            // Hardware volume button bezel curve + liquid-fill Volume HUD
             BezelPressFeedback(tick = volumePulseTick, isUp = volumePulseUp)
+            VolumeHudOverlay(tick = volumePulseTick)
+
+            if (powerMenuOpen) {
+                PowerMenuOverlay(
+                    onLock = { GestureActions.lockScreen() },
+                    onOpenStandBy = onOpenStandBy,
+                    onOpenAod = { aodOpen = true },
+                    onDismiss = { powerMenuOpen = false },
+                )
+            }
+
+            if (aodOpen) {
+                AodOverlay(onDismiss = { aodOpen = false })
+            }
 
             if (standByOpen) {
                 StandByOverlay(

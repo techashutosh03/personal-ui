@@ -191,6 +191,9 @@ class GestureService : AccessibilityService() {
         fun lockScreen(): Boolean =
             instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) ?: false
 
+        fun openPowerDialog(): Boolean =
+            instance?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) ?: false
+
         fun openNotifications(): Boolean =
             instance?.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ?: false
     }

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
@@ -33,11 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.glasslauncher.data.AppCategory
 import com.example.glasslauncher.data.AppModel
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.common.Pressable
 import com.example.glasslauncher.ui.glass.ControlGlass
 import com.example.glasslauncher.ui.glass.GlassStyle
+import com.example.glasslauncher.ui.glass.LuxuryTheme
 import com.example.glasslauncher.ui.glass.glassCard
 import com.example.glasslauncher.ui.home.AppIcon
 import com.example.glasslauncher.ui.menu.rememberAppMenuOpener
@@ -123,11 +127,16 @@ fun AppDrawer(
     BackHandler(enabled = isOpening) { state.close() }
 
     val scope = rememberCoroutineScope()
-    val visibleApps = remember(apps, hiddenKeys) {
+    var selectedCategory by remember { mutableStateOf<AppCategory?>(null) }
+    val visibleApps = remember(apps, hiddenKeys, selectedCategory) {
+        val unhidden = if (hiddenKeys.isEmpty()) apps else apps.filterNot { it.key in hiddenKeys }
+        if (selectedCategory == null) unhidden else unhidden.filter { it.category == selectedCategory }
+    }
+    val allUnhidden = remember(apps, hiddenKeys) {
         if (hiddenKeys.isEmpty()) apps else apps.filterNot { it.key in hiddenKeys }
     }
     val index = remember(visibleApps) { buildDrawerIndex(visibleApps) }
-    val groups = remember(visibleApps) { buildLibraryGroups(visibleApps) }
+    val groups = remember(allUnhidden) { buildLibraryGroups(allUnhidden) }
     val allState = rememberLazyGridState()
     val libraryState = rememberLazyGridState()
 
@@ -163,7 +172,10 @@ fun AppDrawer(
         Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(Color.Black, alpha = (scrimMax * state.progress.value).coerceIn(0f, 1f))
+                drawRect(
+                    LuxuryTheme.ObsidianDeep,
+                    alpha = ((if (blurEnabled) 0.56f else 0.86f) * state.progress.value).coerceIn(0f, 1f),
+                )
             }
             // Kept composed while closed (translated fully off-screen) so the first frame
             // of the swipe is instant.
@@ -181,45 +193,61 @@ fun AppDrawer(
                 .padding(horizontal = 16.dp),
         ) {
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            // Top Luxury Search Capsule
+            Pressable(
+                onClick = onSearch,
+                pressedScale = 0.98f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 24.dp)),
             ) {
-                BasicText(
-                    text = if (tab == 0) "All apps" else "Library",
-                    style = DrawerHeaderStyle,
-                    modifier = Modifier.pointerInput(tab) {
-                        detectTapGestures {
-                            scope.launch {
-                                if (tab == 0) allState.animateScrollToItem(0)
-                                else libraryState.animateScrollToItem(0)
-                            }
-                        }
-                    },
-                )
-                Pressable(
-                    onClick = onSearch,
-                    pressedScale = 0.92f,
-                    modifier = Modifier
-                        .height(36.dp)
-                        .glassCard(ControlGlass.copy(cornerRadius = 18.dp)),
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText("Search", style = TabOnStyle)
-                    }
+                    BasicText("Search Apps & Features", style = SearchHintStyle, modifier = Modifier.weight(1f))
+                    BasicText(
+                        text = if (tab == 0) "Library" else "All",
+                        style = TextStyle(color = LuxuryTheme.Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        modifier = Modifier
+                            .pointerInput(tab) {
+                                detectTapGestures { selectTab(if (tab == 0) 1 else 0) }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
-            DrawerTabs(
-                selected = tab,
-                onSelect = selectTab,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Spacer(Modifier.height(12.dp))
+            // Horizontal scrollable Luxury Category Chips
+            if (tab == 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CategoryChip("ALL", selectedCategory == null) {
+                        selectedCategory = null
+                        scope.launch { allState.animateScrollToItem(0) }
+                    }
+                    AppCategory.entries.forEach { cat ->
+                        CategoryChip(cat.title.uppercase(), selectedCategory == cat) {
+                            selectedCategory = if (selectedCategory == cat) null else cat
+                            scope.launch { allState.animateScrollToItem(0) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            } else {
+                DrawerTabs(
+                    selected = tab,
+                    onSelect = selectTab,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             Box(
                 Modifier
@@ -245,6 +273,26 @@ fun AppDrawer(
             }
         }
 
+        // Floating one-handed bottom Search pill inside App Drawer
+        Pressable(
+            onClick = onSearch,
+            pressedScale = 0.96f,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 32.dp, vertical = 14.dp)
+                .fillMaxWidth()
+                .height(44.dp)
+                .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 22.dp)),
+        ) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                BasicText(
+                    text = "Search apps, commands, math",
+                    style = TextStyle(color = LuxuryTheme.TextSecondary, fontSize = 13.sp),
+                )
+            }
+        }
+
         openGroup?.let { group ->
             key(group.category) {
                 CategoryFolder(
@@ -267,7 +315,7 @@ private fun AllApps(
     onLaunch: (AppModel) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val frequentOffset = if (frequentApps.isNotEmpty()) 1 + frequentApps.size else 0
+    val frequentOffset = if (frequentApps.isNotEmpty()) 1 else 0
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = gridState,
@@ -281,22 +329,37 @@ private fun AllApps(
         ) {
             if (frequentApps.isNotEmpty()) {
                 item(
-                    key = "hdr:frequent",
+                    key = "card:frequent",
                     span = { GridItemSpan(maxLineSpan) },
-                    contentType = "FrequentHeader",
+                    contentType = "FrequentCard",
                 ) {
-                    BasicText(
-                        text = "Frequent",
-                        style = SectionStyle,
-                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
-                    )
-                }
-                items(
-                    items = frequentApps,
-                    key = { "freq:${it.key}" },
-                    contentType = { "FrequentItem" },
-                ) { app ->
-                    AppTile(app, onLaunch)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp)
+                            .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 22.dp))
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        BasicText(
+                            text = "FREQUENTLY USED",
+                            style = TextStyle(
+                                color = LuxuryTheme.GoldMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 1.sp,
+                            ),
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            frequentApps.take(4).forEach { app ->
+                                AppTile(app, onLaunch, Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             }
             items(
@@ -405,12 +468,41 @@ private val SectionStyle = TextStyle(
     fontWeight = FontWeight.SemiBold,
     shadow = Shadowed,
 )
+@Composable
+private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Pressable(
+        onClick = onClick,
+        pressedScale = 0.94f,
+        modifier = Modifier
+            .height(30.dp)
+            .glassCard(
+                if (selected) LuxuryTheme.CardGlass.copy(cornerRadius = 15.dp, border = LuxuryTheme.GoldBorderStrong)
+                else LuxuryTheme.PillGlass.copy(cornerRadius = 15.dp),
+            ),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = label,
+                style = TextStyle(
+                    color = if (selected) LuxuryTheme.Gold else LuxuryTheme.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    letterSpacing = 0.8.sp,
+                ),
+            )
+        }
+    }
+}
+
 private val DrawerHeaderStyle = TextStyle(
     color = Color.White,
     fontSize = 24.sp,
     fontWeight = FontWeight.SemiBold,
     shadow = Shadowed,
 )
-private val SearchHintStyle = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp)
+private val SearchHintStyle = TextStyle(color = LuxuryTheme.TextSecondary, fontSize = 14.sp)
 private val TabOnStyle = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 private val TabOffStyle = TextStyle(color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp)

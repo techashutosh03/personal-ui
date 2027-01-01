@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.example.glasslauncher.services.BadgeStore
 import com.example.glasslauncher.ui.common.Pressable
 import com.example.glasslauncher.ui.glass.ControlGlass
+import com.example.glasslauncher.ui.glass.LuxuryTheme
 import com.example.glasslauncher.ui.glass.glassCard
 import com.example.glasslauncher.ui.shade.FocusTimerState
 import com.example.glasslauncher.ui.shade.MediaNowPlaying
@@ -117,7 +118,7 @@ fun GlassStatusBar(
             pressedScale = 0.96f,
             modifier = Modifier
                 .height(36.dp)
-                .glassCard(ControlGlass.copy(cornerRadius = 18.dp)),
+                .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 18.dp)),
         ) {
             Row(
                 modifier = Modifier
@@ -131,14 +132,14 @@ fun GlassStatusBar(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.16f))
+                            .background(LuxuryTheme.Gold.copy(alpha = 0.22f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         ShadeLineIcon(
                             icon = ShadeIcon.Bell,
-                            tint = Color.White,
+                            tint = LuxuryTheme.Gold,
                             size = 11.dp,
                         )
                         BasicText(
@@ -149,7 +150,7 @@ fun GlassStatusBar(
                 } else {
                     ShadeLineIcon(
                         icon = ShadeIcon.Bell,
-                        tint = Color.White.copy(alpha = 0.65f),
+                        tint = LuxuryTheme.GoldMuted,
                         size = 13.dp,
                     )
                 }
@@ -169,7 +170,7 @@ fun GlassStatusBar(
             pressedScale = 0.96f,
             modifier = Modifier
                 .height(36.dp)
-                .glassCard(ControlGlass.copy(cornerRadius = 18.dp)),
+                .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 18.dp)),
         ) {
             Row(
                 modifier = Modifier
@@ -181,7 +182,7 @@ fun GlassStatusBar(
                 if (wifiOn) {
                     ShadeLineIcon(
                         icon = ShadeIcon.Wifi,
-                        tint = Color.White.copy(alpha = 0.9f),
+                        tint = LuxuryTheme.Gold,
                         size = 14.dp,
                     )
                 }
@@ -191,12 +192,12 @@ fun GlassStatusBar(
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f)),
+                        .background(LuxuryTheme.Gold.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     ShadeLineIcon(
                         icon = ShadeIcon.Sliders,
-                        tint = Color.White,
+                        tint = LuxuryTheme.Gold,
                         size = 12.dp,
                     )
                 }
@@ -265,6 +266,6 @@ private fun isWifiConnected(context: Context): Boolean = runCatching {
     caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
 }.getOrDefault(false)
 
-private val StatusTimeStyle = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-private val StatusCountStyle = TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-private val StatusMetaStyle = TextStyle(color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+private val StatusTimeStyle = TextStyle(color = LuxuryTheme.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+private val StatusCountStyle = TextStyle(color = LuxuryTheme.Gold, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+private val StatusMetaStyle = TextStyle(color = LuxuryTheme.TextPrimary.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium)

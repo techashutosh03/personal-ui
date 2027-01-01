@@ -149,3 +149,25 @@ Every feasible non-root item from the 20-point OS wishlist is now live with **ze
   - **Screen Off:** Double-tap empty home space (`GestureService` → `GLOBAL_ACTION_LOCK_SCREEN`).
   - **StandBy Dim/Bright:** Double-tap inside **StandBy** to toggle between dim bedside mode and active mode.
   - **Screen On (true hardware wake):** Use **Settings → Double-tap to turn on screen** to enable Samsung's built-in wake gesture (non-root Android cannot wake a deep-sleeping screen from a launcher app).
+
+---
+
+## 13. Android Luxury Edition — Obsidian Navy & Champagne Gold (`v1.5.0`)
+
+Redesigned all four core screens around a unified, grounded **Obsidian Navy (`#0B0E16` → `#141925`) + Champagne Gold (`#D9BC96`)** design system (`ui/glass/LuxuryTheme.kt`), zero neon glows, zero purple gradients:
+
+1. **Lock / StandBy Screen (`ui/standby/StandByOverlay.kt`):** Oversized champagne-gold clock framed by concentric orbital rings, live frosted notification preview cards with gold hairline borders, bottom fingerprint emblem, and quick Camera / Dismiss buttons.
+2. **Home Screen (`ui/home/LuxuryHeroRow.kt`, `HomeScreen.kt`, `Dock.kt`, `GlassStatusBar.kt`):** Top obsidian-gold Search bar pill, **2-column Bento Hero Row** (Glass Media Player + Live Month Calendar highlighting today in champagne gold), new **`IconFinish.Gold`** default monochrome gold icon finish, and gold-bordered floating Dock.
+3. **Notification Shade (`ui/shade/GlassShade.kt`):** Top row of **4 circular champagne-gold quick toggles** (`Wi-Fi`, `Bluetooth`, `Rotate`, `Torch`), gold-bordered notification cards with Quiet Digest, and a bottom **Media Card with live champagne-gold waveform visualizer**.
+4. **Control Panel (`ui/shade/GlassShade.kt`):** **2×3 Obsidian & Gold rounded pill toggles** (`Wi-Fi`, `Bluetooth`, `Flashlight`, `Auto-rotate`, `Luxury Focus`, `Focus Timer`), **two wide horizontal champagne-gold sliders** (Brightness & Media Volume), expandable **Rotary Focus Timer**, and a bottom **Quick Hub** card.
+
+---
+
+## 14. Luxury Edition Expansion — AOD, Volume HUD, Power Menu & Adaptive Blur (`v2.0.0`)
+
+- **Always-On Display (AOD) (`ui/standby/AodOverlay.kt`):** Pure `#000000` OLED black display with thin champagne-gold outline ring, clock, date, battery %, tiny notification dots, and subtle pixel-shift anti-burn-in drift. Open via **Settings → Always-On Display (AOD)**.
+- **Floating Vertical Edge Volume HUD (`ui/common/VolumeHudOverlay.kt`):** Liquid-fill champagne-gold vertical glass bar sliding in from the right screen edge whenever physical Volume Up/Down is pressed inside the launcher.
+- **In-Screen Power Menu (`ui/shade/PowerMenuOverlay.kt`, `services/GestureService.kt`):** Tactile obsidian-gold pills for **Lock screen**, **System power menu** (`GLOBAL_ACTION_POWER_DIALOG`), **StandBy bedside clock**, and **Always-On Display (AOD)**. Open via **Settings → Power & Display Menu**.
+- **Obsidian & Gold Settings Sheet (`ui/settings/SettingsSheet.kt`):** Reimagined with gold hairline glass cards, champagne-gold active segments/buttons, and high-contrast warm ivory typography.
+- **Adaptive Blur Performance Toggle (`data/prefs/LauncherPrefs.kt`, `LauncherRoot.kt`):** Toggle live cross-window blur on/off from **Settings → Adaptive Blur** for maximum 120Hz smoothness and battery life on mid-range hardware.
+- **App Drawer Bottom Search Pill (`ui/drawer/AppDrawer.kt`):** Floating one-handed obsidian-gold search bar anchored at the bottom of the App Drawer.

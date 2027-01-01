@@ -37,6 +37,7 @@ import com.example.glasslauncher.ui.common.Pressable
 import com.example.glasslauncher.ui.glass.ControlGlass
 import com.example.glasslauncher.ui.glass.GlassStyle
 import com.example.glasslauncher.ui.glass.LocalTilt
+import com.example.glasslauncher.ui.glass.LuxuryTheme
 import com.example.glasslauncher.ui.glass.glassCard
 import com.example.glasslauncher.ui.glass.tiltGlassRim
 import com.example.glasslauncher.ui.menu.AppMenuState
@@ -145,6 +146,41 @@ fun HomeScreen(
                 onOpenSettings = onOpenSettings,
                 onDone = { widgets.editing = false },
             )
+            if (!editing) {
+                // Top luxury search pill + Bento Media/Calendar hero row
+                Pressable(
+                    onClick = onOpenSearch,
+                    pressedScale = 0.98f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 4.dp, bottom = 12.dp)
+                        .height(44.dp)
+                        .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 22.dp)),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SearchGlyph(tint = LuxuryTheme.Gold, modifier = Modifier.size(16.dp))
+                        BasicText(
+                            text = "Search apps, commands, math",
+                            style = TextStyle(color = LuxuryTheme.TextSecondary, fontSize = 13.sp),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                LuxuryHeroRow(
+                    media = media,
+                    onMediaOpen = onMediaOpen,
+                    onMediaPrev = { },
+                    onMediaPlayPause = onMediaPlayPause,
+                    onMediaNext = { },
+                    onCalendarTap = onOpenNotifications,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                )
+            }
             HomePager(
                 layout = layout,
                 pagerState = pagerState,
@@ -202,8 +238,8 @@ fun HomeScreen(
                             .navigationBarsPadding()
                             .padding(end = 16.dp, top = 12.dp, bottom = 12.dp)
                             .size(56.dp)
-                            .glassCard(ControlGlass.copy(cornerRadius = 28.dp), CircleShape)
-                            .tiltGlassRim(tilt, cornerRadius = 28.dp, intensity = 0.28f)
+                            .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 28.dp), CircleShape)
+                            .tiltGlassRim(tilt, cornerRadius = 28.dp, intensity = 0.32f)
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onTap = { onOpenSearch() },
@@ -211,7 +247,7 @@ fun HomeScreen(
                                 )
                             },
                     ) {
-                        SearchGlyph(Modifier.align(Alignment.Center))
+                        SearchGlyph(tint = LuxuryTheme.Gold, modifier = Modifier.align(Alignment.Center))
                     }
                 }
             }
@@ -336,20 +372,20 @@ private fun Pill(text: String, accent: Boolean = false, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SearchGlyph(modifier: Modifier = Modifier) {
+private fun SearchGlyph(tint: Color = LuxuryTheme.Gold, modifier: Modifier = Modifier) {
     Canvas(modifier.size(20.dp)) {
         val stroke = 1.8.dp.toPx()
         val r = size.minDimension * 0.32f
         val cx = size.width * 0.44f
         val cy = size.height * 0.44f
         drawCircle(
-            color = Color.White.copy(alpha = 0.92f),
+            color = tint,
             radius = r,
             center = Offset(cx, cy),
             style = Stroke(width = stroke),
         )
         drawLine(
-            color = Color.White.copy(alpha = 0.92f),
+            color = tint,
             start = Offset(cx + r * 0.72f, cy + r * 0.72f),
             end = Offset(size.width * 0.86f, size.height * 0.86f),
             strokeWidth = stroke,

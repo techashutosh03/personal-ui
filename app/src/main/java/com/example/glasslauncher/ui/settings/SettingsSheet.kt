@@ -67,6 +67,7 @@ import com.example.glasslauncher.services.GestureService
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.common.Pressable
 import com.example.glasslauncher.ui.glass.ControlGlass
+import com.example.glasslauncher.ui.glass.LuxuryTheme
 import com.example.glasslauncher.ui.glass.glassCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,6 +88,8 @@ fun SettingsSheet(
     pins: DockPins,
     layout: HomeLayout,
     onOpenStandBy: () -> Unit,
+    onOpenAod: () -> Unit,
+    onOpenPowerMenu: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -171,12 +174,7 @@ fun SettingsSheet(
                 .graphicsLayer { translationY = (1f - progress.value).coerceAtLeast(0f) * size.height }
                 .navigationBarsPadding()
                 .padding(12.dp)
-                .glassCard(
-                    ControlGlass.copy(
-                        cornerRadius = 24.dp,
-                        tint = Color.Black.copy(alpha = 0.68f),
-                    ),
-                )
+                .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 28.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
@@ -244,6 +242,31 @@ fun SettingsSheet(
                     onSelect = { focusModePrefs.select(FocusMode.entries[it], launcherPrefs) },
                 )
             }
+
+            SettingsRow(
+                title = "Always-On Display (AOD)",
+                subtitle = "Pure black low-power gold ring clock",
+                actionLabel = "Launch",
+                onClick = onOpenAod,
+            )
+
+            SettingsRow(
+                title = "Power & Display Menu",
+                subtitle = "Quick lock, system power dialog, StandBy & AOD",
+                actionLabel = "Open",
+                onClick = onOpenPowerMenu,
+            )
+
+            SettingsRow(
+                title = "Adaptive Blur",
+                subtitle = if (launcherPrefs.adaptiveBlur) {
+                    "On · live window blur (falls back on battery saver)"
+                } else {
+                    "Off · lighter scrim for max 120Hz battery life"
+                },
+                actionLabel = if (launcherPrefs.adaptiveBlur) "On" else "Off",
+                onClick = launcherPrefs::toggleAdaptiveBlur,
+            )
 
             SettingsRow(
                 title = "StandBy bedside clock",
@@ -389,7 +412,7 @@ fun SettingsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(text = "Glass Launcher", style = RowTitleStyle)
                 BasicText(
-                    text = "Version 1.4.0 · Hold Search for Radial Dial · Type commands in Spotlight",
+                    text = "Version 2.2.0 · Full Luxury Quick Settings Panel",
                     style = SubtitleStyle,
                 )
             }
@@ -421,7 +444,7 @@ private fun SegmentedControl(
                 .graphicsLayer { translationX = pos.value * size.width }
                 .padding(4.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color.White.copy(alpha = 0.2f)),
+                .background(LuxuryTheme.Gold),
         )
         Row(modifier = Modifier.fillMaxSize()) {
             options.forEachIndexed { idx, label ->
@@ -475,7 +498,7 @@ private fun PillButton(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.12f)),
+            .background(LuxuryTheme.Gold),
     ) {
         Box(
             modifier = Modifier
@@ -505,10 +528,10 @@ private fun Context.openSystemSettings(action: String) {
     }
 }
 
-private val TitleStyle = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-private val ActionStyle = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-private val SectionStyle = TextStyle(color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-private val RowTitleStyle = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-private val SubtitleStyle = TextStyle(color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-private val SegmentOnStyle = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-private val SegmentOffStyle = TextStyle(color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+private val TitleStyle = TextStyle(color = LuxuryTheme.Gold, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+private val ActionStyle = TextStyle(color = LuxuryTheme.Gold, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+private val SectionStyle = TextStyle(color = LuxuryTheme.GoldMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
+private val RowTitleStyle = TextStyle(color = LuxuryTheme.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+private val SubtitleStyle = TextStyle(color = LuxuryTheme.TextSecondary, fontSize = 12.sp)
+private val SegmentOnStyle = TextStyle(color = LuxuryTheme.ObsidianDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+private val SegmentOffStyle = TextStyle(color = LuxuryTheme.TextSecondary, fontSize = 13.sp)

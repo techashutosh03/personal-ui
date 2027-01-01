@@ -42,12 +42,25 @@ enum class IconShapeOption(val label: String) {
 }
 
 enum class IconFinish(val label: String) {
+    Gold("Gold"),
     Default("Default"),
     Dark("Dark"),
     Tinted("Tinted"),
     Clear("Clear");
 
     fun colorFilter(): ColorFilter? = when (this) {
+        Gold -> {
+            // Warm champagne-gold metallic monochrome tint matching the Luxury Edition mockup
+            val matrix = ColorMatrix(
+                floatArrayOf(
+                    0.38f, 0.38f, 0.14f, 0f, 16f,
+                    0.32f, 0.34f, 0.12f, 0f, 8f,
+                    0.22f, 0.24f, 0.10f, 0f, -6f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            )
+            ColorFilter.colorMatrix(matrix)
+        }
         Default -> null
         Dark -> {
             // Subtle dim + desaturation for calm dark-mode icon harmony
@@ -74,8 +87,8 @@ enum class IconFinish(val label: String) {
     }
 }
 
-val LocalIconShape = staticCompositionLocalOf<IconShapeOption> { IconShapeOption.System }
-val LocalIconFinish = staticCompositionLocalOf<IconFinish> { IconFinish.Default }
+val LocalIconShape = staticCompositionLocalOf<IconShapeOption> { IconShapeOption.Squircle }
+val LocalIconFinish = staticCompositionLocalOf<IconFinish> { IconFinish.Gold }
 
 private val Context.launcherPrefsStore by preferencesDataStore("launcher_prefs")
 private val KEY_GRID = stringPreferencesKey("grid_preset")
@@ -84,6 +97,7 @@ private val KEY_ICON_FINISH = stringPreferencesKey("icon_finish")
 private val KEY_ICON_PACK = stringPreferencesKey("icon_pack")
 private val KEY_HIDDEN = stringPreferencesKey("hidden_apps")
 private val KEY_LOCKED = stringPreferencesKey("locked_apps")
+private val KEY_ADAPTIVE_BLUR = androidx.datastore.preferences.core.booleanPreferencesKey("adaptive_blur")
 
 /**
  * Central non-root customization store: home grid dimensions, icon shape,
@@ -99,10 +113,10 @@ class LauncherPrefs(
     var gridPreset by mutableStateOf(GridPreset.Compact4x5)
         private set
 
-    var iconShape by mutableStateOf(IconShapeOption.System)
+    var iconShape by mutableStateOf(IconShapeOption.Squircle)
         private set
 
-    var iconFinish by mutableStateOf(IconFinish.Default)
+    var iconFinish by mutableStateOf(IconFinish.Gold)
         private set
 
     var iconPackPackage by mutableStateOf<String?>(null)
@@ -112,6 +126,9 @@ class LauncherPrefs(
         private set
 
     var lockedKeys by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    var adaptiveBlur by mutableStateOf(true)
         private set
 
     init {
@@ -125,9 +142,9 @@ class LauncherPrefs(
                 gridPreset = prefs[KEY_GRID]?.let { runCatching { GridPreset.valueOf(it) }.getOrNull() }
                     ?: GridPreset.Compact4x5
                 iconShape = prefs[KEY_ICON_SHAPE]?.let { runCatching { IconShapeOption.valueOf(it) }.getOrNull() }
-                    ?: IconShapeOption.System
+                    ?: IconShapeOption.Squircle
                 iconFinish = prefs[KEY_ICON_FINISH]?.let { runCatching { IconFinish.valueOf(it) }.getOrNull() }
-                    ?: IconFinish.Default
+                    ?: IconFinish.Gold
                 iconPackPackage = prefs[KEY_ICON_PACK]?.takeIf { it.isNotBlank() }
                 hiddenKeys = prefs[KEY_HIDDEN]
                     ?.split('\n')
@@ -139,6 +156,7 @@ class LauncherPrefs(
                     ?.filter { it.isNotBlank() }
                     ?.toSet()
                     ?: emptySet()
+                adaptiveBlur = prefs[KEY_ADAPTIVE_BLUR] ?: true
             }
         }
     }
@@ -176,6 +194,12 @@ class LauncherPrefs(
         val next = if (appKey in lockedKeys) lockedKeys - appKey else lockedKeys + appKey
         lockedKeys = next
         scope.launch { store.edit { it[KEY_LOCKED] = next.joinToString("\n") } }
+    }
+
+    fun toggleAdaptiveBlur() {
+        val next = !adaptiveBlur
+        adaptiveBlur = next
+        scope.launch { store.edit { it[KEY_ADAPTIVE_BLUR] = next } }
     }
 
     fun hide(appKey: String) {

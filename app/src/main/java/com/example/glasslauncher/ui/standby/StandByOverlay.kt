@@ -3,9 +3,11 @@ package com.example.glasslauncher.ui.standby
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.provider.MediaStore
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +18,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -30,18 +37,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.glasslauncher.services.BadgeStore
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.common.Pressable
+import com.example.glasslauncher.ui.glass.LuxuryTheme
+import com.example.glasslauncher.ui.glass.glassCard
 import com.example.glasslauncher.ui.shade.FocusTimerState
 import com.example.glasslauncher.ui.shade.MediaNowPlaying
+import com.example.glasslauncher.ui.shade.ShadeIcon
+import com.example.glasslauncher.ui.shade.ShadeLineIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -49,8 +67,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * StandBy bedside desk clock mode on pure OLED black (zero burn-in chrome).
- * Shows large typographic clock, date, battery %, and live Timer / Media status.
+ * Luxury Edition Lock Screen / StandBy Bedside display matching the Obsidian & Champagne Gold mockup:
+ * - Concentric orbital rings framing the oversized champagne-gold clock
+ * - Live translucent notification preview cards with gold hairlines
+ * - Biometric fingerprint emblem at the bottom with quick Camera & Search shortcuts
  */
 @Composable
 fun StandByOverlay(
@@ -62,6 +82,7 @@ fun StandByOverlay(
     val scope = rememberCoroutineScope()
     val alpha = remember { Animatable(0f) }
     var dimmed by remember { mutableStateOf(false) }
+    val notifications by BadgeStore.notifications.collectAsState()
 
     LaunchedEffect(Unit) { alpha.animateTo(1f, Motion.Drawer) }
 
@@ -102,79 +123,208 @@ fun StandByOverlay(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { this.alpha = alpha.value.coerceIn(0f, 1f) }
-            .background(Color.Black)
+            .background(LuxuryTheme.BackgroundBrush)
             .pointerInput(Unit) {
-                detectTapGestures(
-                    onDoubleTap = { dimmed = !dimmed },
-                )
-            }
-            .padding(32.dp),
+                detectTapGestures(onDoubleTap = { dimmed = !dimmed })
+            },
     ) {
-        val textAlpha = if (dimmed) 0.28f else 1f
+        // Subtle diagonal champagne orbital rings behind the clock
+        val contentAlpha = if (dimmed) 0.34f else 1f
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
-                .graphicsLayer { this.alpha = textAlpha },
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .graphicsLayer { this.alpha = contentAlpha }
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BasicText(
-                text = timeText,
-                style = TextStyle(
-                    color = Color.White,
-                    fontSize = 96.sp,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = (-2).sp,
-                    fontFeatureSettings = "tnum",
-                ),
-            )
-            BasicText(
-                text = dateText,
-                style = TextStyle(
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-            )
+            Spacer(Modifier.height(28.dp))
 
-            Spacer(Modifier.height(16.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip("$batteryPct%")
-                if (timer.running) StatusChip("Timer ${timer.formatted()}", Color(0xFFE86A33))
-                if (media != null && media.isPlaying) StatusChip(media.title)
+            // Clock framed by concentric orbital rings
+            Box(
+                modifier = Modifier.size(width = 280.dp, height = 180.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    drawCircle(
+                        color = LuxuryTheme.Gold.copy(alpha = 0.14f),
+                        radius = 74.dp.toPx(),
+                        center = c,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                    rotate(degrees = -18f, pivot = c) {
+                        drawOval(
+                            color = LuxuryTheme.Gold.copy(alpha = 0.32f),
+                            topLeft = Offset(c.x - 122.dp.toPx(), c.y - 36.dp.toPx()),
+                            size = Size(244.dp.toPx(), 72.dp.toPx()),
+                            style = Stroke(width = 1.2.dp.toPx()),
+                        )
+                    }
+                    rotate(degrees = -14f, pivot = c) {
+                        drawOval(
+                            color = LuxuryTheme.Gold.copy(alpha = 0.16f),
+                            topLeft = Offset(c.x - 134.dp.toPx(), c.y - 46.dp.toPx()),
+                            size = Size(268.dp.toPx(), 92.dp.toPx()),
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText(
+                        text = timeText,
+                        style = TextStyle(
+                            color = LuxuryTheme.Gold,
+                            fontSize = 68.sp,
+                            fontWeight = FontWeight.Light,
+                            letterSpacing = (-1).sp,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                    BasicText(
+                        text = dateText,
+                        style = TextStyle(
+                            color = LuxuryTheme.TextPrimary.copy(alpha = 0.85f),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    )
+                }
             }
-        }
 
-        Pressable(
-            onClick = ::close,
-            pressedScale = 0.94f,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.1f))
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-        ) {
-            BasicText(
-                text = if (dimmed) "Double-tap to brighten · Tap here to exit" else "Double-tap to dim · Tap here to exit",
-                style = TextStyle(color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp),
-            )
+            Spacer(Modifier.height(24.dp))
+
+            // Live Notification Cards
+            val preview = notifications.take(2)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (preview.isNotEmpty()) {
+                    preview.forEach { item ->
+                        LuxuryLockCard(
+                            title = item.title,
+                            subtitle = item.text.ifEmpty { item.appName },
+                        )
+                    }
+                } else {
+                    if (media != null) {
+                        LuxuryLockCard(
+                            title = media.title,
+                            subtitle = if (media.artist.isNotEmpty()) media.artist else "Now Playing",
+                        )
+                    }
+                    if (timer.running) {
+                        LuxuryLockCard(
+                            title = "Focus Timer",
+                            subtitle = "${timer.formatted()} remaining",
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            // Biometric fingerprint unlock emblem
+            Pressable(
+                onClick = ::close,
+                pressedScale = 0.9f,
+                modifier = Modifier
+                    .size(72.dp)
+                    .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 36.dp), CircleShape),
+            ) {
+                FingerprintGlyph(
+                    tint = LuxuryTheme.Gold,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            // Bottom shortcuts row: Camera + Battery/Status + Dismiss
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Pressable(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    },
+                    pressedScale = 0.9f,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 22.dp), CircleShape),
+                ) {
+                    ShadeLineIcon(ShadeIcon.Lock, LuxuryTheme.Gold, size = 16.dp, modifier = Modifier.align(Alignment.Center))
+                }
+
+                BasicText(
+                    text = "$batteryPct% · ${if (dimmed) "Double-tap to brighten" else "Double-tap to dim"}",
+                    style = TextStyle(color = LuxuryTheme.TextSecondary, fontSize = 12.sp),
+                )
+
+                Pressable(
+                    onClick = ::close,
+                    pressedScale = 0.9f,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 22.dp), CircleShape),
+                ) {
+                    ShadeLineIcon(ShadeIcon.Close, LuxuryTheme.Gold, size = 16.dp, modifier = Modifier.align(Alignment.Center))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StatusChip(text: String, accent: Color = Color.White.copy(alpha = 0.14f)) {
-    Box(
+private fun LuxuryLockCard(title: String, subtitle: String) {
+    Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(accent)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .fillMaxWidth()
+            .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 18.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         BasicText(
-            text = text,
-            style = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+            text = title,
+            style = TextStyle(color = LuxuryTheme.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium),
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        BasicText(
+            text = subtitle,
+            style = TextStyle(color = LuxuryTheme.TextSecondary, fontSize = 12.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun FingerprintGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(30.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.6.dp.toPx()
+        for (i in 0..3) {
+            val inset = i * 3.6.dp.toPx()
+            drawArc(
+                color = tint.copy(alpha = 0.95f - i * 0.14f),
+                startAngle = 200f + i * 6f,
+                sweepAngle = 290f - i * 16f,
+                useCenter = false,
+                topLeft = Offset(inset, inset * 0.85f),
+                size = Size((w - 2 * inset).coerceAtLeast(2f), (h - 1.7f * inset).coerceAtLeast(2f)),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
     }
 }

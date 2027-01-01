@@ -36,6 +36,7 @@ import com.example.glasslauncher.data.prefs.LocalIconFinish
 import com.example.glasslauncher.data.prefs.LocalIconShape
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.glass.GlassStyle
+import com.example.glasslauncher.ui.glass.LuxuryTheme
 import com.example.glasslauncher.ui.glass.glassCard
 import com.example.glasslauncher.ui.menu.LocalAppMenu
 import kotlinx.coroutines.CoroutineScope
@@ -141,7 +142,7 @@ fun FloatingDock(
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .height(84.dp)
-            .glassCard(glass)
+            .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 28.dp))
             // Inside glassCard, so the glass border follows the animated width.
             .animateContentSize(Motion.ContentSize)
             .padding(horizontal = 12.dp),

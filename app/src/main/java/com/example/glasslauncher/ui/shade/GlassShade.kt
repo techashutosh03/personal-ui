@@ -75,8 +75,10 @@ import com.example.glasslauncher.services.GestureActions
 import com.example.glasslauncher.services.NotificationItem
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.common.Pressable
+import com.example.glasslauncher.ui.common.WaveformBars
 import com.example.glasslauncher.ui.glass.ControlGlass
 import com.example.glasslauncher.ui.glass.GlassStyle
+import com.example.glasslauncher.ui.glass.LuxuryTheme
 import com.example.glasslauncher.ui.glass.glassCard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -180,7 +182,8 @@ fun GlassShade(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(Color.Black, alpha = (scrimMax * state.progress.value).coerceIn(0f, 1f))
+                val p = state.progress.value.coerceIn(0f, 1f)
+                drawRect(LuxuryTheme.ObsidianDeep, alpha = (if (blurEnabled) 0.56f else 0.88f) * p)
             }
             .pointerInput(Unit) { detectTapGestures { state.close() } }
             .draggable(
@@ -230,6 +233,7 @@ fun GlassShade(
             ) {
                 if (state.selectedTab == 0) {
                     NotificationsPane(
+                        controls = controls,
                         notifications = notifications,
                         media = media.nowPlaying,
                         focusMode = focusMode,
@@ -403,6 +407,7 @@ private fun ShadeTabSegment(
 
 @Composable
 private fun NotificationsPane(
+    controls: SystemControls,
     notifications: List<NotificationItem>,
     media: MediaNowPlaying?,
     focusMode: FocusMode,
@@ -431,76 +436,77 @@ private fun NotificationsPane(
         }
     }
 
-    if (!connected) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .glassCard(ControlGlass.copy(cornerRadius = 20.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            BasicText("Notification access required", style = CardTitleStyle)
-            BasicText(
-                "Enable Glass Launcher in Notification access to read notifications and control media here.",
-                style = BodyMutedStyle,
-            )
-            Spacer(Modifier.height(4.dp))
-            Pressable(
-                onClick = onEnableAccess,
-                pressedScale = 0.96f,
-                modifier = Modifier
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White),
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxHeight().padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText("Enable access", style = PrimaryActionStyle)
-                }
-            }
-        }
-        return
-    }
-
-    if (notifications.isEmpty() && media == null) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 48.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText("No notifications", style = BodyMutedStyle)
-        }
-        return
-    }
-
-    val hasClearable = remember(notifications) { notifications.any { it.clearable } }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             bottom = bottomPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (media != null) {
-            item(key = "media-card") {
-                MediaPlayerCard(
-                    media = media,
-                    onOpen = onMediaOpen,
-                    onPrevious = onMediaPrev,
-                    onPlayPause = onMediaPlayPause,
-                    onNext = onMediaNext,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
+        // Screen 3: Top row of 4 circular champagne-gold quick toggles
+        item(key = "notif-quick-row") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                GoldCircleToggle(ShadeIcon.Wifi, controls.wifiActive, controls::openInternetPanel)
+                GoldCircleToggle(ShadeIcon.Bluetooth, controls.bluetoothOn, controls::openBluetoothSettings)
+                GoldCircleToggle(ShadeIcon.Rotate, controls.autoRotate, controls::toggleAutoRotate)
+                GoldCircleToggle(ShadeIcon.Flashlight, controls.torchOn) { controls.toggleFlashlight() }
             }
         }
+
+        if (!connected) {
+            item(key = "access-prompt") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassCard(LuxuryTheme.CardGlass)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    BasicText("Notification access required", style = CardTitleStyle)
+                    BasicText(
+                        "Enable Glass Launcher in Notification access to read notifications and control media here.",
+                        style = BodyMutedStyle,
+                    )
+                    Pressable(
+                        onClick = onEnableAccess,
+                        pressedScale = 0.96f,
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(LuxuryTheme.Gold),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxHeight().padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText("Enable access", style = PrimaryActionStyle)
+                        }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
+        if (notifications.isEmpty() && media == null) {
+            item(key = "empty") {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText("No notifications", style = BodyMutedStyle)
+                }
+            }
+            return@LazyColumn
+        }
+
+        val hasClearable = notifications.any { it.clearable }
         if (hasClearable) {
             item(key = "clear-all") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
                     Pressable(
@@ -508,7 +514,7 @@ private fun NotificationsPane(
                         pressedScale = 0.94f,
                         modifier = Modifier
                             .height(28.dp)
-                            .glassCard(ControlGlass.copy(cornerRadius = 14.dp)),
+                            .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 14.dp)),
                     ) {
                         Box(
                             modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
@@ -574,6 +580,77 @@ private fun NotificationsPane(
                 }
             }
         }
+
+        // Bottom Media Card with Live Champagne-Gold Waveform
+        if (media != null) {
+            item(key = "media-card-bottom") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .glassCard(LuxuryTheme.CardGlass)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        WaveformBars(
+                            playing = media.isPlaying,
+                            color = LuxuryTheme.Gold,
+                            modifier = Modifier.size(width = 36.dp, height = 24.dp),
+                        )
+                        Pressable(onClick = onMediaOpen, pressedScale = 0.98f, modifier = Modifier.weight(1f)) {
+                            Column {
+                                BasicText(media.title, style = CardTitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (media.artist.isNotEmpty()) {
+                                    BasicText(media.artist, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        Pressable(
+                            onClick = onMediaPlayPause,
+                            pressedScale = 0.88f,
+                            modifier = Modifier.size(34.dp).clip(CircleShape).background(LuxuryTheme.Gold),
+                        ) {
+                            BasicText(
+                                text = if (media.isPlaying) "❚❚" else "▶",
+                                style = TextStyle(color = LuxuryTheme.ObsidianDeep, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoldCircleToggle(
+    icon: ShadeIcon,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Pressable(
+        onClick = onClick,
+        pressedScale = 0.9f,
+        modifier = Modifier
+            .size(54.dp)
+            .glassCard(
+                if (active) LuxuryTheme.GoldActiveGlass.copy(cornerRadius = 27.dp)
+                else LuxuryTheme.CardGlass.copy(cornerRadius = 27.dp),
+                CircleShape,
+            ),
+    ) {
+        ShadeLineIcon(
+            icon = icon,
+            tint = if (active) LuxuryTheme.ObsidianDeep else LuxuryTheme.Gold,
+            size = 22.dp,
+            modifier = Modifier.align(Alignment.Center),
+        )
     }
 }
 
@@ -634,12 +711,7 @@ private fun NotificationCard(
     Pressable(
         onClick = onOpen,
         pressedScale = 0.985f,
-        modifier = cardModifier.glassCard(
-            ControlGlass.copy(
-                cornerRadius = 20.dp,
-                tint = Color.Black.copy(alpha = 0.48f),
-            ),
-        ),
+        modifier = cardModifier.glassCard(LuxuryTheme.CardGlass),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -733,151 +805,221 @@ private fun ControlsPane(
             .padding(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Bento Top Row (Video 3 layout): Left stacked connectivity + media, Right 2 tall vertical sliders
-        Row(
+        // Header label matching Control Center mockup
+        BasicText(
+            text = "CONTROL CENTER",
+            style = TextStyle(
+                color = LuxuryTheme.GoldMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.2.sp,
+            ),
+            modifier = Modifier.padding(start = 4.dp),
+        )
+
+        // 1. Connectivity 2x2 Capsule Container
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 24.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1.15f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ControlTile(
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LuxuryCapsuleToggle(
                     icon = ShadeIcon.Wifi,
                     title = "Wi-Fi",
-                    subtitle = if (controls.wifiActive) "Connected" else "Panel",
+                    subtitle = if (controls.wifiActive) "Connected" else "Tap to set",
                     active = controls.wifiActive,
                     onClick = controls::openInternetPanel,
-                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    modifier = Modifier.weight(1f),
                 )
-                ControlTile(
+                LuxuryCapsuleToggle(
+                    icon = ShadeIcon.StockShade,
+                    title = "Mobile Data",
+                    subtitle = "Internet",
+                    active = !controls.wifiActive,
+                    onClick = controls::openInternetPanel,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LuxuryCapsuleToggle(
                     icon = ShadeIcon.Bluetooth,
                     title = "Bluetooth",
                     subtitle = if (controls.bluetoothOn) "On" else "Settings",
                     active = controls.bluetoothOn,
                     onClick = controls::openBluetoothSettings,
-                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    modifier = Modifier.weight(1f),
                 )
-                CompactMediaBento(
-                    media = media,
-                    onOpen = onMediaOpen,
-                    onPrev = onMediaPrev,
-                    onPlayPause = onMediaPlayPause,
-                    onNext = onMediaNext,
+                LuxuryCapsuleToggle(
+                    icon = ShadeIcon.Bell,
+                    title = "Timer",
+                    subtitle = if (timer.running) timer.formatted() else "Rotary dial",
+                    active = timer.running || showDial,
+                    onClick = { showDial = !showDial },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // 2. Vertical Glass Cylinder Sliders (Brightness w/ ticks & Volume w/ wave)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LuxuryCylinderSlider(
+                icon = ShadeIcon.Brightness,
+                value = controls.brightness,
+                showTicks = true,
+                showWave = false,
+                onValueChange = {
+                    if (controls.canWriteSettings) controls.setBrightnessFraction(it)
+                    else controls.openWriteSettings()
+                },
+                modifier = Modifier.width(104.dp),
+            )
+            LuxuryCylinderSlider(
+                icon = ShadeIcon.Volume,
+                value = controls.volume,
+                showTicks = false,
+                showWave = true,
+                onValueChange = controls::setMediaVolumeFraction,
+                modifier = Modifier.width(104.dp),
+            )
+            // Compact right-side Focus & Aura tiles filling the balanced row
+            Column(
+                modifier = Modifier.weight(1f).height(176.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ControlTile(
+                    icon = ShadeIcon.Sliders,
+                    title = "Luxury Focus",
+                    subtitle = focusMode.label,
+                    active = focusMode != FocusMode.All,
+                    onClick = onCycleFocusMode,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+                ControlTile(
+                    icon = ShadeIcon.Lock,
+                    title = "Lock",
+                    subtitle = "Screen off",
+                    active = false,
+                    onClick = onLock,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
             }
-
-            // Tall Vertical Pill Sliders (Brightness & Media Volume)
-            Row(
-                modifier = Modifier
-                    .weight(0.85f)
-                    .fillMaxHeight(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VerticalGlassSlider(
-                    icon = ShadeIcon.Brightness,
-                    value = controls.brightness,
-                    label = if (controls.canWriteSettings) "${(controls.brightness * 100).roundToInt()}%" else "Allow",
-                    onValueChange = {
-                        if (controls.canWriteSettings) controls.setBrightnessFraction(it)
-                        else controls.openWriteSettings()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-                VerticalGlassSlider(
-                    icon = ShadeIcon.Volume,
-                    value = controls.volume,
-                    label = "${(controls.volume * 100).roundToInt()}%",
-                    onValueChange = controls::setMediaVolumeFraction,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
         }
 
-        // 4x2 Circular Quick-Toggle Grid (Video 3 inspired)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .glassCard(
-                    ControlGlass.copy(
-                        cornerRadius = 24.dp,
-                        tint = Color.Black.copy(alpha = 0.44f),
-                    ),
-                )
-                .padding(horizontal = 12.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                CircularToggle(
-                    icon = ShadeIcon.Flashlight,
-                    label = "Torch",
-                    active = controls.torchOn,
-                    onClick = { controls.toggleFlashlight() },
-                )
-                CircularToggle(
-                    icon = ShadeIcon.Rotate,
-                    label = "Rotate",
-                    active = controls.autoRotate,
-                    onClick = controls::toggleAutoRotate,
-                )
-                CircularToggle(
-                    icon = ShadeIcon.Volume,
-                    label = "Sound",
-                    active = false,
-                    onClick = controls::openVolumePanel,
-                )
-                CircularToggle(
-                    icon = ShadeIcon.Lock,
-                    label = "Lock",
-                    active = false,
-                    onClick = onLock,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                CircularToggle(
-                    icon = ShadeIcon.Bell,
-                    label = if (timer.running) timer.formatted() else "Timer",
-                    active = showDial || timer.running,
-                    onClick = { showDial = !showDial },
-                )
-                CircularToggle(
-                    icon = ShadeIcon.Sliders,
-                    label = focusMode.label,
-                    active = focusMode != FocusMode.All,
-                    onClick = onCycleFocusMode,
-                )
-                CircularToggle(
-                    icon = ShadeIcon.Settings,
-                    label = "Settings",
-                    active = false,
-                    onClick = onOpenSystemSettings,
-                )
-                CircularToggle(
-                    icon = ShadeIcon.StockShade,
-                    label = "One UI",
-                    active = false,
-                    onClick = onOpenStockShade,
-                )
-            }
-        }
-
-        // Tactile Rotary Focus Timer Dial (Video 1 inspired)
         if (showDial) {
             RotaryDialCard(
                 timer = timer,
                 onClose = { showDial = false },
             )
+        }
+
+        // 3. Secondary 4-circle row (Hotspot, Scan QR, Power saving, Location)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            LuxuryMiniSquareTile(ShadeIcon.Wifi, "Hotspot", false, controls::openHotspotSettings)
+            LuxuryMiniSquareTile(ShadeIcon.StockShade, "Scan QR", false, controls::openCameraScanner)
+            LuxuryMiniSquareTile(ShadeIcon.Brightness, "Power save", false, controls::openBatterySaverSettings)
+            LuxuryMiniSquareTile(ShadeIcon.Sliders, "Location", false, controls::openLocationSettings)
+        }
+
+        // 4. Full 4x3 Quick Settings Tile Grid (matching every element from user's One UI panel)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 24.dp))
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                LuxuryMiniSquareTile(ShadeIcon.Flashlight, "Torch", controls.torchOn, { controls.toggleFlashlight() }, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Wifi, "Wi-Fi Call", false, controls::openWifiCallingSettings, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.StockShade, "Quick Share", false, controls::openQuickShareSettings, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Brightness, "Eye comfort", false, controls::openDisplaySettings, Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                LuxuryMiniSquareTile(ShadeIcon.Bell, "DND", false, controls::openDndSettings, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Sliders, "Multi ctrl", false, controls::openBluetoothSettings, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Lock, "Secure Fldr", false, controls::openSecuritySettings, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Volume, "Dolby", false, controls::openSoundSettings, Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                LuxuryMiniSquareTile(ShadeIcon.Brightness, "Extra dim", false, controls::openAccessibilitySettings, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Rotate, if (controls.autoRotate) "Auto-rot" else "Portrait", controls.autoRotate, controls::toggleAutoRotate, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Settings, "Battery", false, controls::openBatteryProtection, Modifier.weight(1f))
+                LuxuryMiniSquareTile(ShadeIcon.Close, "Airplane", false, controls::openAirplaneSettings, Modifier.weight(1f))
+            }
+        }
+
+        // 5. Bottom Play last song / Live Media Capsule
+        Pressable(
+            onClick = if (media != null) onMediaPlayPause else onMediaOpen,
+            pressedScale = 0.98f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 26.dp)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(LuxuryTheme.Gold),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = if (media?.isPlaying == true) "❚❚" else "▶",
+                        style = TextStyle(color = LuxuryTheme.ObsidianDeep, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    )
+                }
+                BasicText(
+                    text = media?.title ?: "Play last song",
+                    style = TextStyle(color = LuxuryTheme.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                WaveformBars(
+                    playing = media?.isPlaying == true,
+                    color = LuxuryTheme.Gold,
+                    modifier = Modifier.size(width = 24.dp, height = 16.dp),
+                )
+            }
+        }
+
+        // 6. Bottom Device Control card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassCard(LuxuryTheme.CardGlass.copy(cornerRadius = 22.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            BasicText(
+                text = "DEVICE CONTROL",
+                style = TextStyle(
+                    color = LuxuryTheme.GoldMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.sp,
+                ),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FooterButton("Launcher", ShadeIcon.Sliders, onOpenLauncherSettings, Modifier.weight(1f))
+                FooterButton("System", ShadeIcon.Settings, onOpenSystemSettings, Modifier.weight(1f))
+                FooterButton("Shade", ShadeIcon.StockShade, onOpenStockShade, Modifier.weight(1f))
+            }
         }
     }
 }
@@ -1051,28 +1193,16 @@ private fun ControlTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val contentColor = if (active) Color(0xFF141416) else Color.White
-    val subColor = if (active) Color(0xFF141416).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.6f)
+    val contentColor = if (active) LuxuryTheme.ObsidianDeep else LuxuryTheme.TextPrimary
+    val subColor = if (active) LuxuryTheme.ObsidianDeep.copy(alpha = 0.7f) else LuxuryTheme.TextSecondary
 
     Pressable(
         onClick = onClick,
         pressedScale = 0.96f,
         modifier = modifier
-            .height(68.dp)
+            .height(64.dp)
             .glassCard(
-                if (active) {
-                    GlassStyle(
-                        tint = Color.White.copy(alpha = 0.92f),
-                        border = Color.White.copy(alpha = 0.6f),
-                        highlight = Color.White,
-                        cornerRadius = 20.dp,
-                    )
-                } else {
-                    ControlGlass.copy(
-                        cornerRadius = 20.dp,
-                        tint = Color.Black.copy(alpha = 0.44f),
-                    )
-                },
+                if (active) LuxuryTheme.GoldActiveGlass else LuxuryTheme.CardGlass,
             ),
     ) {
         Row(
@@ -1113,12 +1243,7 @@ private fun GlassSliderCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glassCard(
-                ControlGlass.copy(
-                    cornerRadius = 20.dp,
-                    tint = Color.Black.copy(alpha = 0.44f),
-                ),
-            )
+            .glassCard(LuxuryTheme.CardGlass)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1127,7 +1252,7 @@ private fun GlassSliderCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ShadeLineIcon(icon = icon, tint = Color.White.copy(alpha = 0.85f), size = 16.dp)
+            ShadeLineIcon(icon = icon, tint = LuxuryTheme.Gold, size = 16.dp)
             BasicText(text = label, style = RowLabelStyle, modifier = Modifier.weight(1f))
             if (onHintClick != null) {
                 Pressable(onClick = onHintClick, pressedScale = 0.94f) {
@@ -1141,8 +1266,8 @@ private fun GlassSliderCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .height(24.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .pointerInput(onHintClick != null) {
                     detectTapGestures { offset ->
                         val w = size.width.toFloat().coerceAtLeast(1f)
@@ -1157,15 +1282,25 @@ private fun GlassSliderCard(
                     }
                 }
                 .drawBehind {
+                    val trackH = 4.dp.toPx()
+                    val trackY = (size.height - trackH) / 2f
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.14f),
-                        cornerRadius = CornerRadius(size.height / 2f),
+                        color = LuxuryTheme.Gold.copy(alpha = 0.22f),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
+                        size = size.copy(height = trackH),
+                        cornerRadius = CornerRadius(trackH / 2f),
                     )
-                    val fillW = (size.width * clamped).coerceAtLeast(size.height)
+                    val knobX = (size.width * clamped).coerceIn(8.dp.toPx(), size.width - 8.dp.toPx())
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.9f),
-                        size = size.copy(width = fillW.coerceAtMost(size.width)),
-                        cornerRadius = CornerRadius(size.height / 2f),
+                        color = LuxuryTheme.Gold,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
+                        size = size.copy(width = knobX, height = trackH),
+                        cornerRadius = CornerRadius(trackH / 2f),
+                    )
+                    drawCircle(
+                        color = LuxuryTheme.Gold,
+                        radius = 8.dp.toPx(),
+                        center = androidx.compose.ui.geometry.Offset(knobX, size.height / 2f),
                     )
                 },
         )
@@ -1184,19 +1319,14 @@ private fun FooterButton(
         pressedScale = 0.96f,
         modifier = modifier
             .height(44.dp)
-            .glassCard(
-                ControlGlass.copy(
-                    cornerRadius = 16.dp,
-                    tint = Color.Black.copy(alpha = 0.44f),
-                ),
-            ),
+            .glassCard(LuxuryTheme.PillGlass.copy(cornerRadius = 16.dp)),
     ) {
         Row(
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ShadeLineIcon(icon = icon, tint = Color.White.copy(alpha = 0.85f), size = 16.dp)
+            ShadeLineIcon(icon = icon, tint = LuxuryTheme.Gold, size = 16.dp)
             BasicText(text = label, style = TabOnStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

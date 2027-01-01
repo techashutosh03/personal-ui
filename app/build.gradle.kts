@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.glasslauncher"
         minSdk = 28
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 12
+        versionName = "2.2.0"
     }
 
     buildFeatures {

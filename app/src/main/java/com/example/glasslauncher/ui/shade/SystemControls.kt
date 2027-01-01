@@ -170,6 +170,20 @@ class SystemControls(context: Context) {
 
     fun openAccessibilitySettings() = openActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
+    // Additional quick-settings shortcuts matching the user's Samsung One UI panel (zero root).
+    fun openHotspotSettings() = openActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+    fun openLocationSettings() = openActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    fun openBatterySaverSettings() = openActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+    fun openDisplaySettings() = openActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+    fun openDndSettings() = openActivity(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS))
+    fun openAirplaneSettings() = openActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
+    fun openSecuritySettings() = openActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+    fun openSoundSettings() = openActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+    fun openWifiCallingSettings() = openActivity(Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS))
+    fun openQuickShareSettings() = openActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+    fun openCameraScanner() = openActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+    fun openBatteryProtection() = openActivity(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+
     private fun openActivity(intent: Intent) {
         try {
             appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
