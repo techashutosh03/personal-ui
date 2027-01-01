@@ -82,6 +82,7 @@ fun SearchOverlay(
     state: SearchState,
     glass: GlassStyle,
     blurEnabled: Boolean,
+    onCommand: (SearchItem.Command) -> Unit,
     onLaunchApp: (AppModel) -> Unit,
 ) {
     // Registered outside the conditional content so a result can't be lost if the overlay closes.
@@ -98,6 +99,7 @@ fun SearchOverlay(
             state = state,
             glass = glass,
             blurEnabled = blurEnabled,
+            onCommand = onCommand,
             onLaunchApp = onLaunchApp,
             onRequestContacts = { permissionLauncher.launch(Manifest.permission.READ_CONTACTS) },
         )
@@ -109,6 +111,7 @@ private fun SearchContent(
     state: SearchState,
     glass: GlassStyle,
     blurEnabled: Boolean,
+    onCommand: (SearchItem.Command) -> Unit,
     onLaunchApp: (AppModel) -> Unit,
     onRequestContacts: () -> Unit,
 ) {
@@ -134,6 +137,7 @@ private fun SearchContent(
 
     val activate: (SearchItem) -> Unit = { item ->
         when (item) {
+            is SearchItem.Command -> { onCommand(item); state.close() }
             is SearchItem.App -> { onLaunchApp(item.app); state.close() }
             is SearchItem.Contact -> { context.openContact(item); state.close() }
             is SearchItem.Web -> { context.openWeb(item.query); state.close() }
@@ -302,6 +306,13 @@ private fun ResultRow(item: SearchItem, onClick: () -> Unit) {
             title = item.result,
             subtitle = "${item.expression}  ·  Tap to copy",
             titleStyle = CalcStyle,
+        )
+
+        is SearchItem.Command -> ResultLine(
+            onClick = onClick,
+            leading = { Glyph("⌘") },
+            title = item.title,
+            subtitle = item.subtitle,
         )
 
         is SearchItem.App -> ResultLine(

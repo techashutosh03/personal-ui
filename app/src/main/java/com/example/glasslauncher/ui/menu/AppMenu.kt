@@ -84,11 +84,17 @@ private fun MenuLayer(
 ) {
     val app = target.app
     val hidden = launcherPrefs.isHidden(app.key)
+    val locked = launcherPrefs.isLocked(app.key)
     val items = buildList {
         when {
             pins.isPinned(app) -> add(MenuItem("Remove from Dock") { pins.unpin(app) })
             pins.isFull -> add(MenuItem("Dock is full", enabled = false) {})
             else -> add(MenuItem("Add to Dock") { pins.pin(app) })
+        }
+        if (locked) {
+            add(MenuItem("Remove app lock") { launcherPrefs.toggleLock(app.key) })
+        } else {
+            add(MenuItem("Lock with biometrics") { launcherPrefs.toggleLock(app.key) })
         }
         if (hidden) {
             add(MenuItem("Unhide from drawer") { launcherPrefs.unhide(app.key) })

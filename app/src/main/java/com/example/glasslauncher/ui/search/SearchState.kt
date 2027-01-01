@@ -118,30 +118,67 @@ class SearchState(
                 }
                 return@collectLatest
             }
-            // Instant tier: calculator + apps. Cheap enough for the main thread.
+            // Instant tier: commands + calculator + apps. Cheap enough for the main thread.
+            val commands = matchCommands(q.lowercase())
             val calc = Calculator.evaluate(q)
             val appHits = indexFor(appList).search(q.lowercase())
             val granted = contacts.hasPermission()
-            results = assemble(q, calc, appHits, emptyList(), showGrant = !granted)
+            results = assemble(q, commands, calc, appHits, emptyList(), showGrant = !granted)
 
             // Slow tier: contacts, debounced and cancellable by the next keystroke.
             if (granted) {
                 delay(120)
                 val people = contacts.search(q)
                 if (people.isNotEmpty()) {
-                    results = assemble(q, calc, appHits, people, showGrant = false)
+                    results = assemble(q, commands, calc, appHits, people, showGrant = false)
                 }
             }
         }
     }
 
+    private fun matchCommands(q: String): List<SearchItem.Command> {
+        val out = mutableListOf<SearchItem.Command>()
+        val timerMatch = Regex("^timer\\s+(\\d{1,2})$").matchEntire(q)
+        if (timerMatch != null) {
+            val mins = timerMatch.groupValues[1].toInt().coerceIn(1, 60)
+            out += SearchItem.Command("timer", "Start $mins-min Focus Timer", "Rotary dial countdown", mins)
+        } else if ("timer".startsWith(q) && q.length >= 2) {
+            out += SearchItem.Command("timer", "Start 15-min Focus Timer", "Type e.g. timer 25 for custom", 15)
+        }
+        val catalog = listOf(
+            Triple("lock", "Lock screen", "Turn off display immediately"),
+            Triple("torch", "Toggle flashlight", "Camera LED on/off"),
+            Triple("wifi", "Open internet panel", "Wi-Fi & mobile data"),
+            Triple("standby", "Open StandBy clock", "Full-screen OLED bedside mode"),
+            Triple("default", "Icon finish: Default", "Original app colors"),
+            Triple("dark", "Icon finish: Dark", "Dimmed low-glare icons"),
+            Triple("tinted", "Icon finish: Tinted", "Monochrome slate finish"),
+            Triple("clear", "Icon finish: Clear", "Translucent frosted glass icons"),
+            Triple("work", "Focus: Work", "Default icons + quiet low-priority alerts"),
+            Triple("personal", "Focus: Personal", "Tinted icons + all alerts"),
+            Triple("gym", "Focus: Gym", "Dark icons + quiet low-priority alerts"),
+            Triple("sleep", "Focus: Sleep", "Clear glass icons + quiet alerts"),
+        )
+        for ((id, title, sub) in catalog) {
+            if (q.length >= 2 && (id.startsWith(q) || title.lowercase().contains(q))) {
+                out += SearchItem.Command(id, title, sub)
+            }
+        }
+        return out.take(3)
+    }
+
     private fun assemble(
         q: String,
+        commands: List<SearchItem.Command>,
         calc: String?,
         apps: List<AppModel>,
         people: List<SearchItem.Contact>,
         showGrant: Boolean,
     ): List<SearchItem> = buildList {
+        if (commands.isNotEmpty()) {
+            add(SearchItem.Header("Commands"))
+            addAll(commands)
+        }
         if (calc != null) add(SearchItem.Calc(q, calc))
         if (apps.isNotEmpty()) {
             add(SearchItem.Header("Apps"))

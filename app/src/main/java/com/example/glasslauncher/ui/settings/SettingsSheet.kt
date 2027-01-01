@@ -50,10 +50,13 @@ import androidx.compose.ui.unit.sp
 import com.example.glasslauncher.data.AppModel
 import com.example.glasslauncher.data.IconPackInfo
 import com.example.glasslauncher.data.prefs.DockPins
+import com.example.glasslauncher.data.prefs.FocusMode
+import com.example.glasslauncher.data.prefs.FocusModePrefs
 import com.example.glasslauncher.data.prefs.GesturePrefs
 import com.example.glasslauncher.data.prefs.GlassTheme
 import com.example.glasslauncher.data.prefs.GridPreset
 import com.example.glasslauncher.data.prefs.HomeLayout
+import com.example.glasslauncher.data.prefs.IconFinish
 import com.example.glasslauncher.data.prefs.IconShapeOption
 import com.example.glasslauncher.data.prefs.LauncherBackup
 import com.example.glasslauncher.data.prefs.LauncherPrefs
@@ -78,10 +81,12 @@ fun SettingsSheet(
     apps: List<AppModel>,
     iconPacks: List<IconPackInfo>,
     themePrefs: ThemePrefs,
+    focusModePrefs: FocusModePrefs,
     gesturePrefs: GesturePrefs,
     launcherPrefs: LauncherPrefs,
     pins: DockPins,
     layout: HomeLayout,
+    onOpenStandBy: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -222,6 +227,38 @@ fun SettingsSheet(
                 )
             }
 
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText(text = "Icon finish", style = SectionStyle)
+                SegmentedControl(
+                    options = IconFinish.entries.map { it.label },
+                    selectedIndex = launcherPrefs.iconFinish.ordinal,
+                    onSelect = { launcherPrefs.selectIconFinish(IconFinish.entries[it]) },
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText(text = "Focus mode", style = SectionStyle)
+                SegmentedControl(
+                    options = FocusMode.entries.map { it.label },
+                    selectedIndex = focusModePrefs.mode.ordinal,
+                    onSelect = { focusModePrefs.select(FocusMode.entries[it], launcherPrefs) },
+                )
+            }
+
+            SettingsRow(
+                title = "StandBy bedside clock",
+                subtitle = "Full-screen OLED clock · auto-opens on sideways charge",
+                actionLabel = "Launch",
+                onClick = onOpenStandBy,
+            )
+
+            SettingsRow(
+                title = "Double-tap to turn on screen",
+                subtitle = "Enable Samsung's native wake gesture (zero battery drain)",
+                actionLabel = "Open",
+                onClick = { context.openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS) },
+            )
+
             SettingsRow(
                 title = "Icon pack",
                 subtitle = if (iconPacks.isEmpty()) {
@@ -352,7 +389,7 @@ fun SettingsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(text = "Glass Launcher", style = RowTitleStyle)
                 BasicText(
-                    text = "Version 1.1.1 · Drag apps onto each other to create folders",
+                    text = "Version 1.4.0 · Hold Search for Radial Dial · Type commands in Spotlight",
                     style = SubtitleStyle,
                 )
             }

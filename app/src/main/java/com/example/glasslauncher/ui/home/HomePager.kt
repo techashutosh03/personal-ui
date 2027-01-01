@@ -465,6 +465,7 @@ private fun HomeAppCell(
 @Composable
 private fun AppCellContent(app: AppModel) {
     val iconShape = LocalIconShape.current.toShape()
+    val iconFinish = LocalIconFinish.current
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -474,6 +475,8 @@ private fun AppCellContent(app: AppModel) {
             Image(
                 bitmap = app.icon,
                 contentDescription = null,
+                colorFilter = iconFinish.colorFilter(),
+                alpha = iconFinish.alpha(),
                 modifier = Modifier
                     .size(56.dp)
                     .let { m -> if (iconShape != null) m.clip(iconShape) else m },

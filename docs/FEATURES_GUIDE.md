@@ -98,3 +98,54 @@ Every feature in this guide runs **100% on stock, non-rooted Android** (includin
 - **Files:** `app/src/main/baseline-prof.txt`, `app/build.gradle.kts`
 - **How to use:** Automatic — no user setup required.
 - **What it performs:** Compiles hot startup, HomePager, Dock, AppDrawer, Spotlight, and GlassShade classes/methods into a binary ART profile inside the APK so Android ahead-of-time (AOT) compiles them at install time, eliminating first-swipe JIT frame drops on mid-range SoCs like the Galaxy A15 5G.
+
+---
+
+## 10. Vertical Bento Control Center, Tactile Rotary Focus Dial & Floating Now Bar (`v1.2.0`)
+
+- **Files:** `ui/shade/GlassShade.kt`, `ui/shade/RotaryDialCard.kt`, `ui/home/NowBarPill.kt`, `ui/drawer/AppDrawer.kt`
+- **How to use:**
+  1. **Vertical Bento Control Center:** Swipe down on the **right half** of the home screen (or tap the top-right Glass Status Bar pill). Drag the two tall **Brightness** and **Media Volume** vertical pills up/down with your thumb, control playback from the compact left-side media card, or tap any of the 8 circular quick-toggle buttons (`Torch`, `Rotate`, `Sound`, `Lock`, `Timer`, `Launcher`, `Settings`, `One UI`).
+  2. **Tactile Rotary Focus Timer Dial:** Inside Controls, tap the circular **Timer** toggle to reveal the radial dial. Drag around the ring (with haptic ticks per minute) or use `−` / `+` to set 1–60 minutes, then tap **Start** to watch the rolling odometer countdown.
+  3. **Floating Now Bar (Above the Dock):** Sits cleanly above the floating dock on the home screen. Shows live **Now Playing** track + Play/Pause when audio is playing, active **Focus Timer** countdown when running, or **Today Brief** (date + notification count). Swipe sideways on the pill to switch modes.
+  4. **Modern App Drawer Header:** Swipe up to see the bold **All apps** / **Library** header with a quick **Search** pill on the right.
+- **What it performs:** Shares a single hoisted `MediaControllerState` and `FocusTimerState` across the home screen and control center with zero extra permissions, zero Material dependency, and 120Hz draw-phase responsiveness.
+
+
+---
+
+## 11. Liquid Glass, Hardware UI & Biometric App Lock (`v1.3.0`)
+
+Every feasible non-root item from the 20-point OS wishlist is now live with **zero extra Gradle dependencies** (native Android APIs only):
+
+- **Gyroscope-Lit Glass Rim (`ui/glass/GyroHighlight.kt`):** Tilting the phone subtly shifts a diagonal specular highlight across the Dock and detached Search bubble using `TYPE_GRAVITY` / `TYPE_ACCELEROMETER` (auto-pauses when not visible).
+- **Uniform Icon Finishes (`data/prefs/LauncherPrefs.kt`, `ui/settings/SettingsSheet.kt`):** Switch every app icon across Home, Dock, and Drawer together between **Default**, **Dark**, **Tinted**, and **Clear** glass finishes.
+- **Detached Round Glass Search Bubble (`ui/home/HomeScreen.kt`):** Floating circular Search button sitting right next to your thumb at the bottom right beside the Dock.
+- **Dynamic Island / Live Activity Pill (`ui/home/DynamicIslandPill.kt`):** Appears in the center of `GlassStatusBar` whenever a Focus Timer is running or Media is playing; tap to jump straight into controls.
+- **Volume-Button Bezel Press Feedback (`ui/common/BezelFeedback.kt`, `MainActivity.kt`):** Pressing Volume Up / Down inside the launcher pushes a subtle dark curve inward from the right screen edge beside the physical button.
+- **StandBy Bedside Mode (`ui/standby/StandByOverlay.kt`):** Launch from **Settings → StandBy bedside clock** for a full-screen OLED black desk clock with date, battery %, and live Timer / Media chips.
+- **Biometric App Lock (`data/BiometricAuth.kt`, `ui/menu/AppMenu.kt`):** Long-press any app → **Lock with biometrics** to protect it behind native Android Fingerprint / Face unlock (`BiometricPrompt`, zero dependencies).
+- **Tap-to-Scroll-Top (`ui/drawer/AppDrawer.kt`):** Tap the **All apps** / **Library** drawer header to jump smoothly back to the top.
+- **Micro-Haptics (`ui/common/Haptics.kt`):** Standardized tick, impact, confirm, and reject haptics ready across controls.
+
+> **Kept out (OS / Root-only on non-rooted Android):** Replacing the system Keyguard lock screen (`#5`), overriding hardware power-button bezels inside third-party apps (`#13`), and replacing system-wide share sheets/photo pickers across all apps (`#20`) require root or a custom ROM.
+
+---
+
+## 12. Luxury Motion, Focus Modes, Command Palette & Quiet Digest (`v1.4.0`)
+
+- **Spatial Parallax Depth (`HomeScreen.kt`):** Home apps and widgets subtly float forward on a 120Hz `graphicsLayer` depth plane driven by phone tilt (`LocalTilt`).
+- **Live Ambient Time-of-Day Glass Tone (`ui/glass/AmbientTone.kt`):** Glass tint shifts quietly between **Dawn** (cool slate), **Day** (clean neutral), **Sunset** (subtle warm bronze), and **Night** (deep obsidian graphite).
+- **Spotlight Command Palette (`SearchItem.kt`, `SearchState.kt`, `SearchOverlay.kt`):** Type instant commands directly in Spotlight:
+  - `lock` · `torch` · `wifi` · `timer 15` (starts rotary dial) · `standby`
+  - `default` · `dark` · `tinted` · `clear` (switches icon finish)
+  - `work` · `personal` · `gym` · `sleep` (switches Focus Mode)
+- **Focus Modes (`data/prefs/FocusMode.kt`):** One-tap cycle in **Control Center** or **Settings → Focus mode** (`All`, `Work`, `Personal`, `Gym`, `Sleep`) — updates icon finish and quiets non-priority notifications inside the Glass Shade.
+- **Smart Quiet Notification Digest (`ui/shade/GlassShade.kt`):** Priority human messages (calls/SMS/messaging/email/calendar) float to the top; other apps collapse into a calm expandable **"Low priority (N)"** glass row (100% on-device, zero AI).
+- **One-Thumb Radial Rotary App Dial (`ui/home/RadialAppDial.kt`):** **Long-press the bottom-right Search bubble** to fan out your top 6 frequent apps in a quarter-circle arc right under your thumb.
+- **Auto-StandBy Charging Trigger (`LauncherRoot.kt`):** Automatically opens **OLED StandBy Bedside Clock** when charging sideways (landscape).
+- **Monochrome Live Waveform Micro-Bar (`ui/common/WaveformBars.kt`):** Clean 4-bar animated equalizer inside **Dynamic Island** and **Now Bar** while media is playing.
+- **Double-Tap Screen Off & On:**
+  - **Screen Off:** Double-tap empty home space (`GestureService` → `GLOBAL_ACTION_LOCK_SCREEN`).
+  - **StandBy Dim/Bright:** Double-tap inside **StandBy** to toggle between dim bedside mode and active mode.
+  - **Screen On (true hardware wake):** Use **Settings → Double-tap to turn on screen** to enable Samsung's built-in wake gesture (non-root Android cannot wake a deep-sleeping screen from a launcher app).

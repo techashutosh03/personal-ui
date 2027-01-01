@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import com.example.glasslauncher.data.AppModel
+import com.example.glasslauncher.data.prefs.LocalIconFinish
 import com.example.glasslauncher.data.prefs.LocalIconShape
 import com.example.glasslauncher.ui.Motion
 import com.example.glasslauncher.ui.glass.GlassStyle
@@ -314,9 +315,12 @@ fun AppIcon(
             },
     ) {
         val iconShape = LocalIconShape.current.toShape()
+        val iconFinish = LocalIconFinish.current
         Image(
             bitmap = app.icon,
             contentDescription = app.label,
+            colorFilter = iconFinish.colorFilter(),
+            alpha = iconFinish.alpha(),
             modifier = Modifier
                 .fillMaxSize()
                 .let { m -> if (iconShape != null) m.clip(iconShape) else m },

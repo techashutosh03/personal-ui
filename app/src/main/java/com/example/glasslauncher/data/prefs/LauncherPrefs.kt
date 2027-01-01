@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -39,13 +41,49 @@ enum class IconShapeOption(val label: String) {
     }
 }
 
+enum class IconFinish(val label: String) {
+    Default("Default"),
+    Dark("Dark"),
+    Tinted("Tinted"),
+    Clear("Clear");
+
+    fun colorFilter(): ColorFilter? = when (this) {
+        Default -> null
+        Dark -> {
+            // Subtle dim + desaturation for calm dark-mode icon harmony
+            val matrix = ColorMatrix().apply { setToSaturation(0.75f) }
+            val scale = 0.72f
+            matrix[0, 0] *= scale; matrix[1, 1] *= scale; matrix[2, 2] *= scale
+            ColorFilter.colorMatrix(matrix)
+        }
+        Tinted -> {
+            // Cool slate monochrome tint
+            val matrix = ColorMatrix().apply { setToSaturation(0.15f) }
+            ColorFilter.colorMatrix(matrix)
+        }
+        Clear -> {
+            // Frosted monochrome glass finish
+            val matrix = ColorMatrix().apply { setToSaturation(0.05f) }
+            ColorFilter.colorMatrix(matrix)
+        }
+    }
+
+    fun alpha(): Float = when (this) {
+        Clear -> 0.78f
+        else -> 1f
+    }
+}
+
 val LocalIconShape = staticCompositionLocalOf<IconShapeOption> { IconShapeOption.System }
+val LocalIconFinish = staticCompositionLocalOf<IconFinish> { IconFinish.Default }
 
 private val Context.launcherPrefsStore by preferencesDataStore("launcher_prefs")
 private val KEY_GRID = stringPreferencesKey("grid_preset")
 private val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
+private val KEY_ICON_FINISH = stringPreferencesKey("icon_finish")
 private val KEY_ICON_PACK = stringPreferencesKey("icon_pack")
 private val KEY_HIDDEN = stringPreferencesKey("hidden_apps")
+private val KEY_LOCKED = stringPreferencesKey("locked_apps")
 
 /**
  * Central non-root customization store: home grid dimensions, icon shape,
@@ -64,10 +102,16 @@ class LauncherPrefs(
     var iconShape by mutableStateOf(IconShapeOption.System)
         private set
 
+    var iconFinish by mutableStateOf(IconFinish.Default)
+        private set
+
     var iconPackPackage by mutableStateOf<String?>(null)
         private set
 
     var hiddenKeys by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    var lockedKeys by mutableStateOf<Set<String>>(emptySet())
         private set
 
     init {
@@ -82,8 +126,15 @@ class LauncherPrefs(
                     ?: GridPreset.Compact4x5
                 iconShape = prefs[KEY_ICON_SHAPE]?.let { runCatching { IconShapeOption.valueOf(it) }.getOrNull() }
                     ?: IconShapeOption.System
+                iconFinish = prefs[KEY_ICON_FINISH]?.let { runCatching { IconFinish.valueOf(it) }.getOrNull() }
+                    ?: IconFinish.Default
                 iconPackPackage = prefs[KEY_ICON_PACK]?.takeIf { it.isNotBlank() }
                 hiddenKeys = prefs[KEY_HIDDEN]
+                    ?.split('\n')
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+                    ?: emptySet()
+                lockedKeys = prefs[KEY_LOCKED]
                     ?.split('\n')
                     ?.filter { it.isNotBlank() }
                     ?.toSet()
@@ -104,6 +155,12 @@ class LauncherPrefs(
         scope.launch { store.edit { it[KEY_ICON_SHAPE] = shape.name } }
     }
 
+    fun selectIconFinish(finish: IconFinish) {
+        if (iconFinish == finish) return
+        iconFinish = finish
+        scope.launch { store.edit { it[KEY_ICON_FINISH] = finish.name } }
+    }
+
     fun selectIconPack(packageName: String?) {
         val clean = packageName?.takeIf { it.isNotBlank() }
         if (iconPackPackage == clean) return
@@ -112,6 +169,14 @@ class LauncherPrefs(
     }
 
     fun isHidden(appKey: String): Boolean = appKey in hiddenKeys
+
+    fun isLocked(appKey: String): Boolean = appKey in lockedKeys
+
+    fun toggleLock(appKey: String) {
+        val next = if (appKey in lockedKeys) lockedKeys - appKey else lockedKeys + appKey
+        lockedKeys = next
+        scope.launch { store.edit { it[KEY_LOCKED] = next.joinToString("\n") } }
+    }
 
     fun hide(appKey: String) {
         if (appKey in hiddenKeys) return

@@ -47,6 +47,8 @@ import com.example.glasslauncher.services.BadgeStore
 import com.example.glasslauncher.ui.common.Pressable
 import com.example.glasslauncher.ui.glass.ControlGlass
 import com.example.glasslauncher.ui.glass.glassCard
+import com.example.glasslauncher.ui.shade.FocusTimerState
+import com.example.glasslauncher.ui.shade.MediaNowPlaying
 import com.example.glasslauncher.ui.shade.ShadeIcon
 import com.example.glasslauncher.ui.shade.ShadeLineIcon
 import kotlinx.coroutines.delay
@@ -61,6 +63,8 @@ import java.util.Locale
  */
 @Composable
 fun GlassStatusBar(
+    media: MediaNowPlaying?,
+    timer: FocusTimerState,
     onOpenNotifications: () -> Unit,
     onOpenControls: () -> Unit,
     modifier: Modifier = Modifier,
@@ -151,6 +155,13 @@ fun GlassStatusBar(
                 }
             }
         }
+
+        // Center live pill around the front camera cutout
+        DynamicIslandPill(
+            media = media,
+            timer = timer,
+            onClick = if (timer.running) onOpenControls else onOpenNotifications,
+        )
 
         // Right pill: Wi-Fi + Battery + Quick Settings icon -> Glass Controls Panel
         Pressable(

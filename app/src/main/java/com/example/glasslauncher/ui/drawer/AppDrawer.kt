@@ -176,23 +176,41 @@ fun AppDrawer(
         Column(
             Modifier
                 .fillMaxSize()
+                .displayCutoutPadding()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp),
         ) {
             Spacer(Modifier.height(12.dp))
-            Pressable(
-                onClick = onSearch,
-                pressedScale = 0.98f,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .glassCard(glass.copy(cornerRadius = 16.dp))
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
+                BasicText(
+                    text = if (tab == 0) "All apps" else "Library",
+                    style = DrawerHeaderStyle,
+                    modifier = Modifier.pointerInput(tab) {
+                        detectTapGestures {
+                            scope.launch {
+                                if (tab == 0) allState.animateScrollToItem(0)
+                                else libraryState.animateScrollToItem(0)
+                            }
+                        }
+                    },
+                )
+                Pressable(
+                    onClick = onSearch,
+                    pressedScale = 0.92f,
+                    modifier = Modifier
+                        .height(36.dp)
+                        .glassCard(ControlGlass.copy(cornerRadius = 18.dp)),
                 ) {
-                    BasicText("Search", style = SearchHintStyle)
+                    Box(
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText("Search", style = TabOnStyle)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -384,6 +402,12 @@ private val LabelStyle = TextStyle(
 private val SectionStyle = TextStyle(
     color = Color.White.copy(alpha = 0.75f),
     fontSize = 15.sp,
+    fontWeight = FontWeight.SemiBold,
+    shadow = Shadowed,
+)
+private val DrawerHeaderStyle = TextStyle(
+    color = Color.White,
+    fontSize = 24.sp,
     fontWeight = FontWeight.SemiBold,
     shadow = Shadowed,
 )

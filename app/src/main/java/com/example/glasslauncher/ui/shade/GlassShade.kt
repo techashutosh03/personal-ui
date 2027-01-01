@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -44,10 +45,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.example.glasslauncher.data.prefs.FocusMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,6 +132,10 @@ class ShadeState(private val scope: CoroutineScope) {
 @Composable
 fun GlassShade(
     state: ShadeState,
+    media: MediaControllerState,
+    timer: FocusTimerState,
+    focusMode: FocusMode,
+    onCycleFocusMode: () -> Unit,
     glass: GlassStyle,
     blurEnabled: Boolean,
     onOpenLauncherSettings: () -> Unit,
@@ -140,19 +147,14 @@ fun GlassShade(
 
     val context = LocalContext.current
     val controls = remember(context) { SystemControls(context) }
-    val media = remember(context) { MediaControllerState(context) }
     val notifications by BadgeStore.notifications.collectAsState()
     val listenerConnected by BadgeStore.connected.collectAsState()
     val scope = rememberCoroutineScope()
     val swap = remember { Animatable(1f) }
 
-    DisposableEffect(controls, media) {
+    DisposableEffect(controls) {
         controls.start()
-        media.start()
-        onDispose {
-            media.stop()
-            controls.stop()
-        }
+        onDispose { controls.stop() }
     }
 
     LaunchedEffect(state.selectedTab, visible, listenerConnected) {
@@ -230,6 +232,7 @@ fun GlassShade(
                     NotificationsPane(
                         notifications = notifications,
                         media = media.nowPlaying,
+                        focusMode = focusMode,
                         connected = listenerConnected,
                         glass = glass,
                         onMediaOpen = { media.openPlayer(); state.close() },
@@ -251,6 +254,9 @@ fun GlassShade(
                     ControlsPane(
                         controls = controls,
                         media = media.nowPlaying,
+                        timer = timer,
+                        focusMode = focusMode,
+                        onCycleFocusMode = onCycleFocusMode,
                         glass = glass,
                         onMediaOpen = { media.openPlayer(); state.close() },
                         onMediaPrev = media::previous,
@@ -399,6 +405,7 @@ private fun ShadeTabSegment(
 private fun NotificationsPane(
     notifications: List<NotificationItem>,
     media: MediaNowPlaying?,
+    focusMode: FocusMode,
     connected: Boolean,
     glass: GlassStyle,
     onMediaOpen: () -> Unit,
@@ -411,6 +418,18 @@ private fun NotificationsPane(
     onClearAll: () -> Unit,
 ) {
     val bottomPadding = WindowInsets.navigationBars.asPaddingValues()
+    var digestExpanded by remember { mutableStateOf(false) }
+
+    val (priorityItems, quietItems) = remember(notifications) {
+        val priorityHints = listOf(
+            "whatsapp", "telegram", "messages", "mms", "dialer", "phone",
+            "signal", "discord", "slack", "gmail", "outlook", "calendar", "securesms",
+        )
+        notifications.partition { item ->
+            val pkg = item.packageName.lowercase()
+            priorityHints.any { it in pkg }
+        }
+    }
 
     if (!connected) {
         Column(
@@ -502,13 +521,58 @@ private fun NotificationsPane(
             }
         }
 
-        items(items = notifications, key = { it.key }) { item ->
+        items(items = priorityItems, key = { it.key }) { item ->
             NotificationCard(
                 item = item,
                 glass = glass,
                 onOpen = { onOpen(item) },
                 onDismiss = { onDismiss(item) },
             )
+        }
+
+        if (quietItems.isNotEmpty()) {
+            item(key = "quiet-digest-header") {
+                val quietLabel = if (focusMode.quietNonPriority) {
+                    "Quiet in ${focusMode.label} (${quietItems.size})"
+                } else {
+                    "Low priority (${quietItems.size})"
+                }
+                Pressable(
+                    onClick = { digestExpanded = !digestExpanded },
+                    pressedScale = 0.98f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .glassCard(
+                            ControlGlass.copy(
+                                cornerRadius = 16.dp,
+                                tint = Color.Black.copy(alpha = 0.36f),
+                            ),
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        BasicText(text = quietLabel, style = MetaStyle)
+                        BasicText(
+                            text = if (digestExpanded) "Hide" else "Show",
+                            style = SmallActionStyle,
+                        )
+                    }
+                }
+            }
+            if (digestExpanded) {
+                items(items = quietItems, key = { it.key }) { item ->
+                    NotificationCard(
+                        item = item,
+                        glass = glass,
+                        onOpen = { onOpen(item) },
+                        onDismiss = { onDismiss(item) },
+                    )
+                }
+            }
         }
     }
 }
@@ -646,6 +710,9 @@ private fun NotificationCard(
 private fun ControlsPane(
     controls: SystemControls,
     media: MediaNowPlaying?,
+    timer: FocusTimerState,
+    focusMode: FocusMode,
+    onCycleFocusMode: () -> Unit,
     glass: GlassStyle,
     onMediaOpen: () -> Unit,
     onMediaPrev: () -> Unit,
@@ -657,6 +724,7 @@ private fun ControlsPane(
     onOpenStockShade: () -> Unit,
 ) {
     val bottomPadding = WindowInsets.navigationBars.asPaddingValues()
+    var showDial by remember { mutableStateOf(timer.running) }
 
     Column(
         modifier = Modifier
@@ -665,116 +733,312 @@ private fun ControlsPane(
             .padding(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (media != null) {
-            MediaPlayerCard(
-                media = media,
-                onOpen = onMediaOpen,
-                onPrevious = onMediaPrev,
-                onPlayPause = onMediaPlayPause,
-                onNext = onMediaNext,
-            )
-        }
-        // 2x3 control tiles
+        // Bento Top Row (Video 3 layout): Left stacked connectivity + media, Right 2 tall vertical sliders
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ControlTile(
-                icon = ShadeIcon.Wifi,
-                title = "Internet",
-                subtitle = if (controls.wifiActive) "Wi-Fi on" else "Panel",
-                active = controls.wifiActive,
-                onClick = controls::openInternetPanel,
-                modifier = Modifier.weight(1f),
-            )
-            ControlTile(
-                icon = ShadeIcon.Bluetooth,
-                title = "Bluetooth",
-                subtitle = if (controls.bluetoothOn) "On" else "Settings",
-                active = controls.bluetoothOn,
-                onClick = controls::openBluetoothSettings,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ControlTile(
-                icon = ShadeIcon.Flashlight,
-                title = "Flashlight",
-                subtitle = if (controls.torchOn) "On" else "Off",
-                active = controls.torchOn,
-                onClick = { controls.toggleFlashlight() },
-                modifier = Modifier.weight(1f),
-            )
-            ControlTile(
-                icon = ShadeIcon.Rotate,
-                title = "Auto-rotate",
-                subtitle = if (controls.canWriteSettings) {
-                    if (controls.autoRotate) "On" else "Off"
-                } else {
-                    "Allow edit"
-                },
-                active = controls.autoRotate,
-                onClick = controls::toggleAutoRotate,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ControlTile(
-                icon = ShadeIcon.Volume,
-                title = "Sound",
-                subtitle = "Volume panel",
-                active = false,
-                onClick = controls::openVolumePanel,
-                modifier = Modifier.weight(1f),
-            )
-            ControlTile(
-                icon = ShadeIcon.Lock,
-                title = "Lock",
-                subtitle = "Screen off",
-                active = false,
-                onClick = onLock,
-                modifier = Modifier.weight(1f),
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1.15f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ControlTile(
+                    icon = ShadeIcon.Wifi,
+                    title = "Wi-Fi",
+                    subtitle = if (controls.wifiActive) "Connected" else "Panel",
+                    active = controls.wifiActive,
+                    onClick = controls::openInternetPanel,
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                )
+                ControlTile(
+                    icon = ShadeIcon.Bluetooth,
+                    title = "Bluetooth",
+                    subtitle = if (controls.bluetoothOn) "On" else "Settings",
+                    active = controls.bluetoothOn,
+                    onClick = controls::openBluetoothSettings,
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                )
+                CompactMediaBento(
+                    media = media,
+                    onOpen = onMediaOpen,
+                    onPrev = onMediaPrev,
+                    onPlayPause = onMediaPlayPause,
+                    onNext = onMediaNext,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
+
+            // Tall Vertical Pill Sliders (Brightness & Media Volume)
+            Row(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                VerticalGlassSlider(
+                    icon = ShadeIcon.Brightness,
+                    value = controls.brightness,
+                    label = if (controls.canWriteSettings) "${(controls.brightness * 100).roundToInt()}%" else "Allow",
+                    onValueChange = {
+                        if (controls.canWriteSettings) controls.setBrightnessFraction(it)
+                        else controls.openWriteSettings()
+                    },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                VerticalGlassSlider(
+                    icon = ShadeIcon.Volume,
+                    value = controls.volume,
+                    label = "${(controls.volume * 100).roundToInt()}%",
+                    onValueChange = controls::setMediaVolumeFraction,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
         }
 
-        Spacer(Modifier.height(4.dp))
+        // 4x2 Circular Quick-Toggle Grid (Video 3 inspired)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassCard(
+                    ControlGlass.copy(
+                        cornerRadius = 24.dp,
+                        tint = Color.Black.copy(alpha = 0.44f),
+                    ),
+                )
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                CircularToggle(
+                    icon = ShadeIcon.Flashlight,
+                    label = "Torch",
+                    active = controls.torchOn,
+                    onClick = { controls.toggleFlashlight() },
+                )
+                CircularToggle(
+                    icon = ShadeIcon.Rotate,
+                    label = "Rotate",
+                    active = controls.autoRotate,
+                    onClick = controls::toggleAutoRotate,
+                )
+                CircularToggle(
+                    icon = ShadeIcon.Volume,
+                    label = "Sound",
+                    active = false,
+                    onClick = controls::openVolumePanel,
+                )
+                CircularToggle(
+                    icon = ShadeIcon.Lock,
+                    label = "Lock",
+                    active = false,
+                    onClick = onLock,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                CircularToggle(
+                    icon = ShadeIcon.Bell,
+                    label = if (timer.running) timer.formatted() else "Timer",
+                    active = showDial || timer.running,
+                    onClick = { showDial = !showDial },
+                )
+                CircularToggle(
+                    icon = ShadeIcon.Sliders,
+                    label = focusMode.label,
+                    active = focusMode != FocusMode.All,
+                    onClick = onCycleFocusMode,
+                )
+                CircularToggle(
+                    icon = ShadeIcon.Settings,
+                    label = "Settings",
+                    active = false,
+                    onClick = onOpenSystemSettings,
+                )
+                CircularToggle(
+                    icon = ShadeIcon.StockShade,
+                    label = "One UI",
+                    active = false,
+                    onClick = onOpenStockShade,
+                )
+            }
+        }
 
-        // Sliders
-        GlassSliderCard(
-            icon = ShadeIcon.Brightness,
-            label = "Brightness",
-            value = controls.brightness,
-            hint = if (controls.canWriteSettings) "${(controls.brightness * 100).roundToInt()}%" else "Tap to allow",
-            onValueChange = controls::setBrightnessFraction,
-            onHintClick = if (controls.canWriteSettings) null else controls::openWriteSettings,
+        // Tactile Rotary Focus Timer Dial (Video 1 inspired)
+        if (showDial) {
+            RotaryDialCard(
+                timer = timer,
+                onClose = { showDial = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactMediaBento(
+    media: MediaNowPlaying?,
+    onOpen: () -> Unit,
+    onPrev: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .glassCard(
+                ControlGlass.copy(
+                    cornerRadius = 20.dp,
+                    tint = Color.Black.copy(alpha = 0.48f),
+                ),
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Pressable(onClick = onOpen, pressedScale = 0.98f, modifier = Modifier.fillMaxWidth()) {
+            BasicText(
+                text = media?.title ?: "No media playing",
+                style = TextStyle(
+                    color = if (media != null) Color.White else Color.White.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pressable(onClick = onPrev, pressedScale = 0.86f, modifier = Modifier.size(30.dp)) {
+                BasicText("⏮", style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp), modifier = Modifier.align(Alignment.Center))
+            }
+            Pressable(
+                onClick = onPlayPause,
+                pressedScale = 0.88f,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            ) {
+                BasicText(
+                    text = if (media?.isPlaying == true) "❚❚" else "▶",
+                    style = TextStyle(color = Color(0xFF141416), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            Pressable(onClick = onNext, pressedScale = 0.86f, modifier = Modifier.size(30.dp)) {
+                BasicText("⏭", style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp), modifier = Modifier.align(Alignment.Center))
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalGlassSlider(
+    icon: ShadeIcon,
+    value: Float,
+    label: String,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = value.coerceIn(0f, 1f)
+    val iconTint = if (clamped > 0.24f) Color(0xFF141416) else Color.White
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(26.dp))
+            .glassCard(
+                ControlGlass.copy(
+                    cornerRadius = 26.dp,
+                    tint = Color.Black.copy(alpha = 0.44f),
+                ),
+            )
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    onValueChange((1f - offset.y / h).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures { change, _ ->
+                    change.consume()
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    onValueChange((1f - change.position.y / h).coerceIn(0f, 1f))
+                }
+            }
+            .drawBehind {
+                val fillH = (size.height * clamped).coerceIn(0f, size.height)
+                if (fillH > 0f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.9f),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - fillH),
+                        size = size.copy(height = fillH),
+                        cornerRadius = CornerRadius(24.dp.toPx()),
+                    )
+                }
+            },
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = if (clamped > 0.85f) Color(0xFF141416).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.65f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
         )
-
-        GlassSliderCard(
-            icon = ShadeIcon.Volume,
-            label = "Media volume",
-            value = controls.volume,
-            hint = "${(controls.volume * 100).roundToInt()}%",
-            onValueChange = controls::setMediaVolumeFraction,
-            onHintClick = null,
+        ShadeLineIcon(
+            icon = icon,
+            tint = iconTint,
+            size = 20.dp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
         )
+    }
+}
 
-        Spacer(Modifier.height(4.dp))
-
-        // Footer actions
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+@Composable
+private fun CircularToggle(
+    icon: ShadeIcon,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.width(64.dp),
+    ) {
+        Pressable(
+            onClick = onClick,
+            pressedScale = 0.9f,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(if (active) Color.White else Color.White.copy(alpha = 0.12f)),
         ) {
-            FooterButton("System settings", ShadeIcon.Settings, onOpenSystemSettings, Modifier.weight(1f))
-            FooterButton("Launcher", ShadeIcon.Sliders, onOpenLauncherSettings, Modifier.weight(1f))
+            ShadeLineIcon(
+                icon = icon,
+                tint = if (active) Color(0xFF141416) else Color.White,
+                size = 20.dp,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
-        FooterButton("Open Samsung shade", ShadeIcon.StockShade, onOpenStockShade, Modifier.fillMaxWidth())
+        BasicText(
+            text = label,
+            style = TextStyle(color = Color.White.copy(alpha = 0.82f), fontSize = 11.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

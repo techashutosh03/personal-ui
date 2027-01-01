@@ -15,6 +15,15 @@ sealed interface SearchItem {
         override val key = "calc"
     }
 
+    data class Command(
+        val id: String,
+        val title: String,
+        val subtitle: String,
+        val arg: Int = 0,
+    ) : SearchItem {
+        override val key = "cmd:$id:$arg"
+    }
+
     data class App(val app: AppModel) : SearchItem {
         override val key = "app:${app.key}"
     }

@@ -6,11 +6,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
@@ -18,7 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -30,9 +34,14 @@ import com.example.glasslauncher.services.BadgeStore
 import com.example.glasslauncher.services.GestureActions
 import com.example.glasslauncher.services.GestureService
 import com.example.glasslauncher.ui.common.Pressable
+import com.example.glasslauncher.ui.glass.ControlGlass
 import com.example.glasslauncher.ui.glass.GlassStyle
+import com.example.glasslauncher.ui.glass.LocalTilt
 import com.example.glasslauncher.ui.glass.glassCard
+import com.example.glasslauncher.ui.glass.tiltGlassRim
 import com.example.glasslauncher.ui.menu.AppMenuState
+import com.example.glasslauncher.ui.shade.FocusTimerState
+import com.example.glasslauncher.ui.shade.MediaNowPlaying
 import com.example.glasslauncher.ui.widgets.WidgetController
 import kotlin.math.abs
 
@@ -63,8 +72,14 @@ fun HomeScreen(
     gesturePrefs: GesturePrefs,
     glass: GlassStyle,
     menu: AppMenuState,
+    media: MediaNowPlaying?,
+    timer: FocusTimerState,
+    onMediaPlayPause: () -> Unit,
+    onMediaOpen: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenControls: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenRadialDial: () -> Unit,
     onOpenSettings: () -> Unit,
     onLaunch: (AppModel) -> Unit,
     dock: @Composable (Modifier) -> Unit,
@@ -72,6 +87,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val editing = widgets.editing
     val appsByKey = remember(apps) { apps.associateBy { it.key } }
+    val tiltNow = LocalTilt.current
     val pagerState = rememberPagerState { layout.pageCount + if (widgets.editing) 1 else 0 }
     val drag = remember { HomeDrag() }
     var appPicker by remember { mutableStateOf(false) }
@@ -120,6 +136,8 @@ fun HomeScreen(
                 editing = editing,
                 drag = drag,
                 gesturePrefs = gesturePrefs,
+                media = media,
+                timer = timer,
                 onOpenNotifications = onOpenNotifications,
                 onOpenControls = onOpenControls,
                 onAddApp = { appPicker = true },
@@ -143,15 +161,60 @@ fun HomeScreen(
                 onEnterEdit = { widgets.editing = true },
                 onExitEdit = { widgets.editing = false },
                 onEmptyDoubleTap = { GestureActions.lockScreen() },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        // Spatial 3D parallax depth plane driven by phone tilt (120Hz hardware layer)
+                        translationX = tiltNow.x * 10.dp.toPx()
+                        translationY = tiltNow.y * 8.dp.toPx()
+                    },
             )
             PageDots(pagerState, pagerState.pageCount)
-            // FloatingDock already applies navigationBarsPadding() and vertical = 12.dp internally.
-            dock(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
+            if (!editing) {
+                NowBarPill(
+                    media = media,
+                    timer = timer,
+                    onPlayPause = onMediaPlayPause,
+                    onOpenMedia = onMediaOpen,
+                    onOpenNotifications = onOpenNotifications,
+                    onOpenControls = onOpenControls,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            // FloatingDock + detached round glass Search bubble at thumb reach (bottom right).
+            val tilt = LocalTilt.current
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .padding(top = 4.dp),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                dock(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .tiltGlassRim(tilt, cornerRadius = 28.dp, intensity = 0.22f),
+                )
+                if (!editing) {
+                    Box(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(end = 16.dp, top = 12.dp, bottom = 12.dp)
+                            .size(56.dp)
+                            .glassCard(ControlGlass.copy(cornerRadius = 28.dp), CircleShape)
+                            .tiltGlassRim(tilt, cornerRadius = 28.dp, intensity = 0.28f)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = { onOpenSearch() },
+                                    onLongPress = { onOpenRadialDial() },
+                                )
+                            },
+                    ) {
+                        SearchGlyph(Modifier.align(Alignment.Center))
+                    }
+                }
+            }
         }
 
         AppPickerSheet(
@@ -186,6 +249,8 @@ private fun TopStrip(
     editing: Boolean,
     drag: HomeDrag,
     gesturePrefs: GesturePrefs,
+    media: MediaNowPlaying?,
+    timer: FocusTimerState,
     onOpenNotifications: () -> Unit,
     onOpenControls: () -> Unit,
     onAddApp: () -> Unit,
@@ -227,6 +292,8 @@ private fun TopStrip(
             }
         } else {
             GlassStatusBar(
+                media = media,
+                timer = timer,
                 onOpenNotifications = onOpenNotifications,
                 onOpenControls = onOpenControls,
             )
@@ -264,6 +331,29 @@ private fun Pill(text: String, accent: Boolean = false, onClick: () -> Unit) {
             modifier = Modifier
                 .glassCard(style, RoundedCornerShape(style.cornerRadius))
                 .padding(horizontal = 14.dp, vertical = 9.dp),
+        )
+    }
+}
+
+@Composable
+private fun SearchGlyph(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(20.dp)) {
+        val stroke = 1.8.dp.toPx()
+        val r = size.minDimension * 0.32f
+        val cx = size.width * 0.44f
+        val cy = size.height * 0.44f
+        drawCircle(
+            color = Color.White.copy(alpha = 0.92f),
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = stroke),
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.92f),
+            start = Offset(cx + r * 0.72f, cy + r * 0.72f),
+            end = Offset(size.width * 0.86f, size.height * 0.86f),
+            strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
         )
     }
 }
